@@ -337,6 +337,31 @@
             </div>
           </div>
         </div>
+
+<!-- Rekap Bulanan Otomatis (dari View SQL) -->
+<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+  <div>
+    <h3 class="text-sm font-semibold">Rekap Kas Bulanan</h3>
+    <p class="text-xs text-[var(--muted)]">Memisahkan jelas belanja <strong>Bahan Baku</strong>, <strong>Gaji Casual</strong>, <strong>Aset/CapEx</strong>, dan <strong>Bagi Hasil</strong>.</p>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-xs text-left border-collapse">
+      <thead>
+        <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+          <th class="py-2 pr-2">Bulan</th>
+          <th class="py-2 px-2 text-right">Masuk</th>
+          <th class="py-2 px-2 text-right">Keluar</th>
+          <th class="py-2 px-2 text-right">Bahan Baku</th>
+          <th class="py-2 px-2 text-right">Gaji Casual</th>
+          <th class="py-2 px-2 text-right">Aset/CapEx</th>
+          <th class="py-2 px-2 text-right">Non-Ops</th>
+          <th class="py-2 pl-2 text-right">Arus Bersih</th>
+        </tr>
+      </thead>
+      <tbody id="kas-monthly-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+    </table>
+  </div>
+</div>
       </section>
 
       <!-- Pelanggan -->
@@ -415,15 +440,26 @@
     let sb = null;
     let authMode = 'login';
     const state = {
-      profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true,
-      audit: [], profiles: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
+      profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true, kasMonthly: [], kasSaldoServer: null,
+      audit: [], profiles: [], staffNames: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
       kasWeekStart: '', kasShowAll: false, kasTipe: 'Semua', kasStatus: 'Semua',
       activeTab: 'ringkasan'
     };
 
     const rp = n => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
     const num = n => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 });
-    const today = () => new Date().toISOString().slice(0, 10);
+    const today = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    async function withSubmitLock(form, fn) {
+      const btn = form?.querySelector('button[type="submit"], button:not([type="button"])');
+      if (btn && btn.disabled) return;
+      const oldText = btn?.textContent;
+      if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; btn.classList.add('opacity-60'); }
+      try { return await fn(); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = oldText; btn.classList.remove('opacity-60'); } }
+    }
     const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     const inp = 'w-full px-3 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]';
     const lbl = 'block text-xs font-medium text-[var(--muted)] mb-1';
@@ -538,7 +574,7 @@
     function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
 
     function badge(val) {
-      const m = { Kritis:'var(--error)', Menipis:'var(--warning)', Aman:'var(--success)', Menunggu:'var(--warning)', Diterima:'var(--success)', VIP:'var(--primary)', Gold:'var(--warning)', INSERT:'var(--success)', UPDATE:'var(--warning)', DELETE:'var(--error)' };
+      const m = { Kritis:'var(--error)', Menipis:'var(--warning)', Aman:'var(--success)', Menunggu:'var(--warning)', Diterima:'var(--success)', Batal:'var(--error)', VIP:'var(--primary)', Gold:'var(--warning)', INSERT:'var(--success)', UPDATE:'var(--warning)', DELETE:'var(--error)' };
       const c = m[val] || 'var(--muted)';
       return `<span class="px-1.5 py-0.5 rounded border text-[11px] font-medium" style="color:${c};border-color:${c}">${esc(val)}</span>`;
     }
@@ -585,10 +621,12 @@
           state.pembelian = data || [];
         }
         if (['owner','manager'].includes(r)) {
-          const [plgRes, aRes, kRes] = await Promise.all([
+          const [plgRes, aRes, kRes, mthRes, snRes] = await Promise.all([
             sb.from('pelanggan').select('*').order('total_belanja', { ascending: false }),
             sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100),
-            sb.from('kas_transaksi').select('*, suppliers(nama_supplier)').order('tanggal', { ascending: false }).order('kas_id', { ascending: false }).limit(1000)
+            sb.from('kas_transaksi').select('*, suppliers(nama_supplier)').order('tanggal', { ascending: false }).order('kas_id', { ascending: false }).limit(5000),
+            sb.from('v_ringkasan_kas_bulanan').select('*').order('bulan', { ascending: false }).limit(24),
+            sb.rpc('get_staff_names')
           ]);
           state.pelanggan = plgRes.data || [];
           state.audit = aRes.data || [];
@@ -599,6 +637,8 @@
             state.kasReady = true;
             state.kas = kRes.data || [];
           }
+          state.kasMonthly = mthRes.error ? [] : (mthRes.data || []);
+          state.staffNames = snRes.error ? [] : (snRes.data || []);
         }
         if (r === 'owner') {
           const { data } = await sb.from('profiles').select('*').order('dibuat_pada', { ascending: true });
@@ -644,6 +684,7 @@
             <button onclick="showBahanHistory('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Histori</button>
             ${['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Mutasi</button>` : ''}
             ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openBahanModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Edit</button>` : ''}
+            ${state.profile.role==='owner' ? `<button onclick="delBahan('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]">Hapus</button>` : ''}
           </td>
         </tr>`).join('');
     }
@@ -655,8 +696,8 @@
       if (state.profile && uid === state.profile.id) {
         return `${state.profile.nama_lengkap || state.profile.email} (${disp(state.profile.role)})`;
       }
-      const p = state.profiles.find(x => x.id === uid);
-      if (p) return `${p.nama_lengkap || p.email} (${disp(p.role)})`;
+      const p = state.profiles.find(x => x.id === uid) || state.staffNames.find(x => x.id === uid);
+      if (p) return `${p.nama_lengkap || p.email || 'Staf'} (${disp(p.role)})`;
       return 'Staf';
     }
 
@@ -876,10 +917,54 @@
           <td class="py-2 px-2 font-mono text-[var(--muted)]">${p.tanggal_terima || '—'}</td>
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
-            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button><button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
+            ${p.bukti_terima_url ? `<button onclick="viewNota('${esc(p.bukti_terima_url)}','Bukti Terima ${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Nota</button>` : ''}
+            ${['owner','manager'].includes(state.profile.role) && p.status !== 'Batal' ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button><button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
+            ${p.status==='Menunggu' && ['owner','manager'].includes(state.profile.role) ? `<button onclick="batalPo('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]">Batal</button>` : ''}
           </td>
         </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada Purchase Order.</td></tr>`;
+    }
+
+    // -------- FOTO NOTA / STRUK (Kompres otomatis + Supabase Storage privat) --------
+    async function compressImage(file, maxW = 1280, quality = 0.78) {
+      if (!file || !file.type.startsWith('image/')) return file;
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(blob => {
+            URL.revokeObjectURL(url);
+            resolve(blob || file);
+          }, 'image/jpeg', quality);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+
+    async function uploadNotaFile(file, prefix, refId) {
+      if (!file) return null;
+      const compressed = await compressImage(file);
+      const path = `${prefix}/${refId}_${Date.now()}.jpg`;
+      const { error } = await sb.storage.from('bukti-nota').upload(path, compressed, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw new Error('Upload foto gagal (pastikan 04_pro_upgrades.sql sudah dijalankan): ' + error.message);
+      return path;
+    }
+
+    async function viewNota(path, title = 'Bukti Foto Nota') {
+      try {
+        const { data, error } = await sb.storage.from('bukti-nota').createSignedUrl(path, 3600);
+        if (error) throw error;
+        openModal(title, `<div class="space-y-3 text-center">
+          <img src="${data.signedUrl}" alt="${esc(title)}" class="max-h-[65vh] mx-auto rounded-lg border border-[var(--border)] object-contain" />
+          <div><a href="${data.signedUrl}" target="_blank" rel="noopener" class="text-xs underline text-[var(--primary)]">Buka ukuran penuh</a></div>
+        </div>`, true);
+      } catch (err) { toast('Gagal membuka foto nota: ' + err.message, true); }
     }
 
     // -------- KAS & MODAL MINGGUAN --------
@@ -966,9 +1051,35 @@
       const allBtn = document.getElementById('kas-all-toggle');
       if (allBtn) allBtn.className = state.kasShowAll ? 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-fg)] font-medium' : 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-80';
 
-      // Carry-over saldo otomatis dari semua transaksi SEBELUM hari Senin minggu terpilih
+      // Carry-over saldo otomatis (pakai server RPC jika tersedia agar akurat selamanya)
       const priorRows = state.kasShowAll ? [] : state.kas.filter(k => k.tanggal < start);
-      const saldoAwal = priorRows.reduce((a, k) => a + (k.tipe === 'MASUK' ? Number(k.nominal) : -Number(k.nominal)), 0);
+      const fallbackSaldo = priorRows.reduce((a, k) => a + (k.tipe === 'MASUK' ? Number(k.nominal) : -Number(k.nominal)), 0);
+      const saldoAwal = state.kasShowAll ? 0 : (state.kasSaldoServer?.date === start ? state.kasSaldoServer.val : fallbackSaldo);
+      if (!state.kasShowAll && state.kasSaldoServer?.date !== start) {
+        sb.rpc('get_saldo_awal_kas', { p_before_date: start }).then(({ data, error }) => {
+          if (!error && data !== null) {
+            state.kasSaldoServer = { date: start, val: Number(data) };
+            if (state.kasWeekStart === start && !state.kasShowAll) renderKas();
+          }
+        });
+      }
+
+      // Render Rekap Bulanan
+      const mthBody = document.getElementById('kas-monthly-tbody');
+      if (mthBody) {
+        mthBody.innerHTML = state.kasMonthly.map(m => `
+          <tr>
+            <td class="py-2 pr-2 font-mono font-medium">${esc(m.bulan)} <span class="text-[var(--muted)] font-normal">(${m.jumlah_transaksi})</span></td>
+            <td class="py-2 px-2 text-right font-mono" style="color:var(--success)">${rp(m.total_masuk)}</td>
+            <td class="py-2 px-2 text-right font-mono" style="color:var(--error)">${rp(m.total_keluar)}</td>
+            <td class="py-2 px-2 text-right font-mono">${rp(m.bahan_baku)}</td>
+            <td class="py-2 px-2 text-right font-mono">${rp(m.gaji_casual)}</td>
+            <td class="py-2 px-2 text-right font-mono">${rp(m.aset_capex)}</td>
+            <td class="py-2 px-2 text-right font-mono">${rp(m.non_operasional)}</td>
+            <td class="py-2 pl-2 text-right font-mono font-semibold" style="color:${Number(m.arus_bersih)>=0?'var(--success)':'var(--error)'}">${rp(m.arus_bersih)}</td>
+          </tr>
+        `).join('') || `<tr><td colspan="8" class="py-4 text-center text-[var(--muted)]">Belum ada data rekap bulanan (atau jalankan <code>04_pro_upgrades.sql</code>).</td></tr>`;
+      }
 
       const periodRows = state.kasShowAll ? state.kas : state.kas.filter(k => k.tanggal >= start && k.tanggal <= end);
       const totalMasuk = periodRows.filter(k => k.tipe === 'MASUK').reduce((a, k) => a + Number(k.nominal), 0);
@@ -1059,6 +1170,7 @@
               <div class="mt-0.5">${statusBadge(k.status_bayar)}</div>
             </td>
             <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+              ${k.bukti_url ? `<button onclick="viewNota('${esc(k.bukti_url)}','Nota ${k.kas_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Nota</button>` : ''}
               ${k.status_bayar !== 'Lunas' ? `<button onclick="markKasLunas('${k.kas_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:var(--success)">Lunas</button>` : ''}
               <button onclick="openKasModal('${k.tipe}','${k.kas_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>
               ${state.profile.role === 'owner' ? `<button onclick="delKas('${k.kas_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : ''}
@@ -1100,7 +1212,7 @@
             </div>
             <div>
               <label class="${lbl}">Metode Bayar</label>
-              <select name="metode_bayar" class="${inp}">${KAS_METODE.map(m => `<option ${d.metode_bayar===m?'selected':''}>${m}</option>`).join('')}</select>
+              <select name="metode_bayar" onchange="const st=this.form.status_bayar; if(st){ if(this.value==='Uang Kasir') st.value='Belum Diganti'; else if(this.value==='Tempo / Hutang') st.value='Jatuh Tempo'; else st.value='Lunas'; }" class="${inp}">${KAS_METODE.map(m => `<option ${d.metode_bayar===m?'selected':''}>${m}</option>`).join('')}</select>
             </div>
           </div>
           ${isIn ? '' : `
@@ -1134,6 +1246,11 @@
               </select>
             </div>
           </div>
+          <div>
+            <label class="${lbl}">Foto Nota / Struk (opsional — kamera HP langsung aktif)</label>
+            <input type="file" name="bukti_file" accept="image/*" capture="environment" class="${inp} py-1 text-xs" />
+            <span class="${hint}">Otomatis dikompres ringan sebelum disimpan ke Storage privat.${d.bukti_url ? ' (Sudah ada foto tersimpan — pilih file baru jika ingin mengganti.)' : ''}</span>
+          </div>
           `}
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
@@ -1146,32 +1263,41 @@
 
     async function saveKas(e, tipe, id) {
       e.preventDefault();
-      try {
-        const fd = new FormData(e.target);
-        const payload = {
-          tanggal: fd.get('tanggal'),
-          tipe,
-          kategori: fd.get('kategori'),
-          detail: fd.get('detail').trim(),
-          nominal: Number(fd.get('nominal')),
-          metode_bayar: fd.get('metode_bayar'),
-          status_bayar: tipe === 'MASUK' ? 'Lunas' : (fd.get('status_bayar') || 'Lunas'),
-          supplier_id: tipe === 'MASUK' ? null : (fd.get('supplier_id') || null),
-          pihak_terkait: tipe === 'MASUK' ? null : (fd.get('pihak_terkait')?.trim() || null),
-          jatuh_tempo: tipe === 'MASUK' ? null : (fd.get('jatuh_tempo') || null),
-          po_id: tipe === 'MASUK' ? null : (fd.get('po_id') || null)
-        };
-        if (!id) payload.kas_id = await nextId('kas_transaksi', 'kas_id', 'KAS', 5);
-        const { error } = id
-          ? await sb.from('kas_transaksi').update(payload).eq('kas_id', id)
-          : await sb.from('kas_transaksi').insert(payload);
-        if (error) throw error;
-        state.kasWeekStart = getMondayIso(payload.tanggal);
-        closeModal();
-        toast(id ? 'Catatan kas diperbarui' : 'Catatan kas tersimpan & masuk Audit Log');
-        await refreshAll();
-        switchTab('kas');
-      } catch (err) { toast(err.message, true); }
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const payload = {
+            tanggal: fd.get('tanggal'),
+            tipe,
+            kategori: fd.get('kategori'),
+            detail: fd.get('detail').trim(),
+            nominal: Number(fd.get('nominal')),
+            metode_bayar: fd.get('metode_bayar'),
+            status_bayar: tipe === 'MASUK' ? 'Lunas' : (fd.get('status_bayar') || 'Lunas'),
+            supplier_id: tipe === 'MASUK' ? null : (fd.get('supplier_id') || null),
+            pihak_terkait: tipe === 'MASUK' ? null : (fd.get('pihak_terkait')?.trim() || null),
+            jatuh_tempo: tipe === 'MASUK' ? null : (fd.get('jatuh_tempo') || null),
+            po_id: tipe === 'MASUK' ? null : (fd.get('po_id') || null)
+          };
+          if (payload.nominal <= 0) throw new Error('Nominal harus lebih dari 0');
+          if (!id) payload.kas_id = await nextId('kas_transaksi', 'kas_id', 'KAS', 5);
+          const refId = id || payload.kas_id;
+          const file = fd.get('bukti_file');
+          if (file && file.size > 0) {
+            payload.bukti_url = await uploadNotaFile(file, 'kas', refId);
+          }
+          const { error } = id
+            ? await sb.from('kas_transaksi').update(payload).eq('kas_id', id)
+            : await sb.from('kas_transaksi').insert(payload);
+          if (error) throw error;
+          state.kasSaldoServer = null;
+          state.kasWeekStart = getMondayIso(payload.tanggal);
+          closeModal();
+          toast(id ? 'Catatan kas diperbarui' : 'Catatan kas tersimpan & masuk Audit Log');
+          await refreshAll();
+          switchTab('kas');
+        } catch (err) { toast(err.message, true); }
+      });
     }
 
     async function markKasLunas(id) {
@@ -1305,18 +1431,21 @@
     }
     async function saveMov(e) {
       e.preventDefault();
-      try {
-        const fd = new FormData(e.target);
-        const bid = fd.get('bahan_id');
-        const jenis = fd.get('jenis_pergerakan');
-        const raw = Number(fd.get('qty'));
-        const b = state.bahan.find(x => x.bahan_id === bid);
-        const signed = jenis.startsWith('Masuk') ? Math.abs(raw) : jenis.startsWith('Keluar') ? -Math.abs(raw) : raw;
-        const log_id = await nextId('pergerakan_stok', 'log_id', 'LOG', 5);
-        const { error } = await sb.from('pergerakan_stok').insert({ log_id, tanggal: fd.get('tanggal'), bahan_id: bid, jenis_pergerakan: jenis, referensi_id: `MNL-${today().replaceAll('-','')}`, qty_perubahan: signed, satuan: b.satuan, keterangan: fd.get('keterangan') });
-        if (error) throw error;
-        closeModal(); toast('Mutasi tercatat & masuk Audit Log'); refreshAll();
-      } catch (err) { toast(err.message, true); }
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const bid = fd.get('bahan_id');
+          const jenis = fd.get('jenis_pergerakan');
+          const raw = Number(fd.get('qty'));
+          if (!raw || raw === 0) throw new Error('Jumlah perubahan tidak boleh 0');
+          const b = state.bahan.find(x => x.bahan_id === bid);
+          const signed = jenis.startsWith('Masuk') ? Math.abs(raw) : jenis.startsWith('Keluar') ? -Math.abs(raw) : raw;
+          const log_id = await nextId('pergerakan_stok', 'log_id', 'LOG', 5);
+          const { error } = await sb.from('pergerakan_stok').insert({ log_id, tanggal: fd.get('tanggal'), bahan_id: bid, jenis_pergerakan: jenis, referensi_id: `MNL-${today().replaceAll('-','')}`, qty_perubahan: signed, satuan: b.satuan, keterangan: fd.get('keterangan') });
+          if (error) throw error;
+          closeModal(); toast('Mutasi tercatat & masuk Audit Log'); refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
     }
 
     function openBahanModal(id='') {
@@ -1572,55 +1701,124 @@
       renderPoItems();
     }
 
+    async function delBahan(id) {
+      if (!confirm(`Hapus bahan baku ${id}? (Hanya berhasil jika belum ada riwayat mutasi/PO)`)) return;
+      const { error } = await sb.from('bahan_baku').delete().eq('bahan_id', id);
+      if (error) return toast('Tidak bisa dihapus: bahan sudah memiliki riwayat mutasi atau PO.', true);
+      toast(`Bahan ${id} dihapus`); refreshAll();
+    }
+
+    async function batalPo(id) {
+      if (!confirm(`Batalkan PO ${id}? PO yang dibatalkan tidak bisa diterima lagi.`)) return;
+      const { error } = await sb.from('pembelian').update({ status: 'Batal' }).eq('po_id', id);
+      if (error) return toast(error.message, true);
+      toast(`PO ${id} dibatalkan`); refreshAll();
+    }
+
     async function savePo(e) {
       e.preventDefault();
-      try {
-        const fd = new FormData(e.target);
-        if (!poDraftItems.length) throw new Error('Minimal 1 barang harus ditambahkan');
-        const validItems = poDraftItems.map(it => {
-          const qty = Number(it.qty || 0);
-          const harga = Number(it.harga || 0);
-          if (qty <= 0) throw new Error('Jumlah pesan tiap barang harus lebih dari 0');
-          return { bahan_id: it.bahan_id, qty_order: qty, harga_satuan: harga, subtotal_biaya: Math.round(qty * harga) };
-        });
-        const totalBiaya = validItems.reduce((a, x) => a + x.subtotal_biaya, 0);
+      await withSubmitLock(e.target, async () => {
+        let createdPoId = '';
+        try {
+          const fd = new FormData(e.target);
+          if (!poDraftItems.length) throw new Error('Minimal 1 barang harus ditambahkan');
+          const validItems = poDraftItems.map(it => {
+            const qty = Number(it.qty || 0);
+            const harga = Number(it.harga || 0);
+            if (qty <= 0) throw new Error('Jumlah pesan tiap barang harus lebih dari 0');
+            return { bahan_id: it.bahan_id, qty_order: qty, harga_satuan: harga, subtotal_biaya: Math.round(qty * harga) };
+          });
+          const totalBiaya = validItems.reduce((a, x) => a + x.subtotal_biaya, 0);
 
-        const po_id = await nextId('pembelian', 'po_id', 'PO', 4);
-        const firstPodId = await nextId('pembelian_detail', 'po_detail_id', 'POD', 4);
-        let podNum = Number(String(firstPodId).replace(/\D/g, ''));
+          const itemsPayload = validItems.map(it => ({
+            bahan_id: it.bahan_id,
+            qty_order: it.qty_order,
+            harga_satuan: it.harga_satuan
+          }));
+          // Gunakan RPC atomik buat_po() agar anti bentrok ID & anti PO kosong
+          const rpcRes = await sb.rpc('buat_po', {
+            p_supplier_id: fd.get('supplier_id'),
+            p_tanggal_order: fd.get('tanggal_order'),
+            p_items: itemsPayload
+          });
+          let po_id;
+          if (!rpcRes.error && rpcRes.data?.po_id) {
+            po_id = rpcRes.data.po_id;
+          } else {
+            // Fallback jika 04_pro_upgrades.sql belum dijalankan
+            if (rpcRes.error && !String(rpcRes.error.message || '').includes('buat_po')) throw rpcRes.error;
+            po_id = await nextId('pembelian', 'po_id', 'PO', 4);
+            const firstPodId = await nextId('pembelian_detail', 'po_detail_id', 'POD', 4);
+            const podNum = Number(String(firstPodId).replace(/\D/g, ''));
+            let r = await sb.from('pembelian').insert({
+              po_id,
+              tanggal_order: fd.get('tanggal_order'),
+              supplier_id: fd.get('supplier_id'),
+              dibuat_oleh: state.profile.email,
+              total_biaya: totalBiaya,
+              status: 'Menunggu'
+            });
+            if (r.error) throw r.error;
+            createdPoId = po_id;
+            const detailRows = validItems.map((it, i) => ({
+              po_detail_id: 'POD' + String(podNum + i).padStart(4, '0'),
+              po_id,
+              bahan_id: it.bahan_id,
+              qty_order: it.qty_order,
+              harga_satuan: it.harga_satuan,
+              subtotal_biaya: it.subtotal_biaya
+            }));
+            r = await sb.from('pembelian_detail').insert(detailRows);
+            if (r.error) {
+              await sb.from('pembelian').delete().eq('po_id', po_id);
+              throw r.error;
+            }
+          }
 
-        let r = await sb.from('pembelian').insert({
-          po_id,
-          tanggal_order: fd.get('tanggal_order'),
-          supplier_id: fd.get('supplier_id'),
-          dibuat_oleh: state.profile.email,
-          total_biaya: totalBiaya,
-          status: 'Menunggu'
-        });
-        if (r.error) throw r.error;
-
-        const detailRows = validItems.map((it, i) => ({
-          po_detail_id: 'POD' + String(podNum + i).padStart(4, '0'),
-          po_id,
-          bahan_id: it.bahan_id,
-          qty_order: it.qty_order,
-          harga_satuan: it.harga_satuan,
-          subtotal_biaya: it.subtotal_biaya
-        }));
-        r = await sb.from('pembelian_detail').insert(detailRows);
-        if (r.error) throw r.error;
-
-        closeModal();
-        toast(`PO ${po_id} (${detailRows.length} barang) berhasil dibuat!`);
-        await refreshAll();
-        openPoWaModal(po_id);
-      } catch (err) { toast(err.message, true); }
+          closeModal();
+          toast(`PO ${po_id} (${validItems.length} barang) berhasil dibuat!`);
+          await refreshAll();
+          openPoWaModal(po_id);
+        } catch (err) {
+          if (createdPoId) await sb.from('pembelian').delete().eq('po_id', createdPoId);
+          toast(err.message, true);
+        }
+      });
     }
-    async function terimaPo(id) {
-      if (!confirm(`Terima barang untuk ${id}? Stok akan bertambah otomatis.`)) return;
-      const { error } = await sb.rpc('terima_po', { p_po_id: id });
-      if (error) return toast(error.message, true);
-      toast(`PO ${id} diterima & stok diperbarui`); refreshAll();
+    function terimaPo(id) {
+      openModal(`Terima Barang — ${id}`, `<form onsubmit="submitTerimaPo(event,'${id}')" class="space-y-3.5">
+        <p class="text-xs text-[var(--muted)]">Konfirmasi semua barang pada <strong>${id}</strong> sudah diterima. Stok bahan baku akan bertambah otomatis di buku besar mutasi.</p>
+        <div>
+          <label class="${lbl}">Foto Nota / Surat Jalan Supplier (opsional)</label>
+          <input type="file" name="bukti_file" accept="image/*" capture="environment" class="${inp} py-1 text-xs" />
+          <span class="${hint}">Di HP langsung membuka kamera — otomatis dikompres ringan sebelum diunggah.</span>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Konfirmasi Terima Barang</button>
+        </div>
+      </form>`);
+    }
+    async function submitTerimaPo(e, id) {
+      e.preventDefault();
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const file = fd.get('bukti_file');
+          let buktiUrl = null;
+          if (file && file.size > 0) {
+            buktiUrl = await uploadNotaFile(file, 'po', id);
+          }
+          let res = await sb.rpc('terima_po', buktiUrl ? { p_po_id: id, p_bukti_url: buktiUrl } : { p_po_id: id });
+          if (res.error && buktiUrl && String(res.error.message || '').includes('p_bukti_url')) {
+            res = await sb.rpc('terima_po', { p_po_id: id });
+          }
+          if (res.error) throw res.error;
+          closeModal();
+          toast(`PO ${id} diterima${buktiUrl ? ' + foto nota tersimpan' : ''} & stok diperbarui`);
+          refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
     }
 
     function openPlgModal(id='') {
