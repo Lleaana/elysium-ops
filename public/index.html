@@ -425,9 +425,14 @@
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + id));
     }
 
-    function openModal(title, html) {
+    function openModal(title, html, wide = false) {
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-body').innerHTML = html;
+      const box = document.getElementById('modal-backdrop').firstElementChild;
+      if (box) {
+        box.classList.toggle('max-w-lg', !wide);
+        box.classList.toggle('max-w-2xl', wide);
+      }
       document.getElementById('modal-backdrop').classList.remove('hidden');
     }
     function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
@@ -978,60 +983,191 @@
       toast('Supplier dihapus'); refreshAll();
     }
 
-    function updatePoTotal(form) {
-      const qty = Number(form.qty_order.value || 0);
-      const harga = Number(form.harga_satuan.value || 0);
-      const el = document.getElementById('po-total-preview');
-      if (el) el.textContent = rp(qty * harga);
+    let poDraftItems = [];
+
+    function buildPoBahanOptions(supId, selectedId) {
+      const own = state.bahan.filter(b => b.supplier_id === supId);
+      const others = state.bahan.filter(b => b.supplier_id !== supId);
+      const opt = b => `<option value="${b.bahan_id}" ${b.bahan_id === selectedId ? 'selected' : ''}>${b.bahan_id} — ${esc(b.nama_bahan)} (${esc(b.satuan)})</option>`;
+      let html = '';
+      if (own.length) html += `<optgroup label="Barang Utama Supplier Ini">${own.map(opt).join('')}</optgroup>`;
+      if (others.length) html += `<optgroup label="Barang Lainnya (bisa dipesan juga)">${others.map(opt).join('')}</optgroup>`;
+      return html || state.bahan.map(opt).join('');
     }
+
+    function renderPoItems() {
+      const supId = document.getElementById('po-supplier-sel')?.value || '';
+      const wrap = document.getElementById('po-items-wrap');
+      if (!wrap) return;
+      wrap.innerHTML = poDraftItems.map((it, idx) => {
+        const b = state.bahan.find(x => x.bahan_id === it.bahan_id) || {};
+        const sub = (Number(it.qty) || 0) * (Number(it.harga) || 0);
+        return `
+          <div class="p-3 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-medium text-[var(--muted)]">Barang #${idx + 1}</span>
+              ${poDraftItems.length > 1 ? `<button type="button" onclick="removePoItem(${idx})" class="text-xs text-[var(--error)] hover:underline">Hapus</button>` : ''}
+            </div>
+            <div>
+              <select onchange="changePoItemBahan(${idx}, this.value)" class="${inp}">${buildPoBahanOptions(supId, it.bahan_id)}</select>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[11px] text-[var(--muted)] mb-0.5">Qty (${esc(b.satuan || 'satuan')})</label>
+                <input required type="number" step="0.1" min="0.1" value="${it.qty}" oninput="updatePoItemField(${idx}, 'qty', this.value)" class="${inp} py-1 font-mono" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-[var(--muted)] mb-0.5">Harga / Satuan (Rp)</label>
+                <input required type="number" step="0.1" min="0" value="${it.harga}" oninput="updatePoItemField(${idx}, 'harga', this.value)" class="${inp} py-1 font-mono" />
+              </div>
+              <div class="flex flex-col justify-end text-right pb-1">
+                <span class="text-[11px] text-[var(--muted)]">Subtotal</span>
+                <span id="po-sub-${idx}" class="font-mono font-semibold text-xs">${rp(sub)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      updatePoGrandTotal();
+    }
+
+    function updatePoGrandTotal() {
+      const total = poDraftItems.reduce((a, it) => a + Math.round((Number(it.qty) || 0) * (Number(it.harga) || 0)), 0);
+      const el = document.getElementById('po-total-preview');
+      if (el) el.textContent = rp(total);
+      const cnt = document.getElementById('po-item-count');
+      if (cnt) cnt.textContent = `${poDraftItems.length} barang`;
+    }
+
+    function changePoItemBahan(idx, bahanId) {
+      const b = state.bahan.find(x => x.bahan_id === bahanId);
+      if (!b) return;
+      poDraftItems[idx].bahan_id = bahanId;
+      poDraftItems[idx].harga = Number(b.harga_beli_per_satuan || 0);
+      renderPoItems();
+    }
+
+    function updatePoItemField(idx, field, val) {
+      poDraftItems[idx][field] = Number(val || 0);
+      const subEl = document.getElementById(`po-sub-${idx}`);
+      if (subEl) subEl.textContent = rp((Number(poDraftItems[idx].qty) || 0) * (Number(poDraftItems[idx].harga) || 0));
+      updatePoGrandTotal();
+    }
+
+    function addPoItem() {
+      const supId = document.getElementById('po-supplier-sel')?.value || '';
+      const used = new Set(poDraftItems.map(x => x.bahan_id));
+      const candidate =
+        state.bahan.find(b => b.supplier_id === supId && !used.has(b.bahan_id)) ||
+        state.bahan.find(b => !used.has(b.bahan_id)) ||
+        state.bahan[0];
+      if (!candidate) return toast('Tambahkan bahan baku terlebih dahulu', true);
+      poDraftItems.push({ bahan_id: candidate.bahan_id, qty: Math.max(Number(candidate.stok_minimum || 1), 1), harga: Number(candidate.harga_beli_per_satuan || 0) });
+      renderPoItems();
+    }
+
+    function addLowStockForSupplier() {
+      const supId = document.getElementById('po-supplier-sel')?.value || '';
+      const lows = state.bahan.filter(b => b.supplier_id === supId && b.status_stok !== 'Aman');
+      if (!lows.length) return toast('Tidak ada stok Menipis/Kritis untuk supplier ini');
+      poDraftItems = lows.map(b => ({
+        bahan_id: b.bahan_id,
+        qty: Math.max(Math.round(Number(b.stok_minimum || 1) - Number(b.stok_akhir || 0)), Math.max(Number(b.stok_minimum || 1), 1)),
+        harga: Number(b.harga_beli_per_satuan || 0)
+      }));
+      renderPoItems();
+      toast(`${lows.length} barang Menipis/Kritis otomatis ditambahkan`);
+    }
+
+    function removePoItem(idx) {
+      poDraftItems.splice(idx, 1);
+      renderPoItems();
+    }
+
     function openPoModal() {
-      const b0 = state.bahan[0];
-      const initHarga = b0?.harga_beli_per_satuan || 0;
-      const initSat = b0?.satuan || 'satuan';
-      openModal('Buat Purchase Order (PO) Baru', `<form onsubmit="savePo(event)" class="space-y-3.5">
+      if (!state.suppliers.length) return toast('Tambahkan supplier terlebih dahulu', true);
+      if (!state.bahan.length) return toast('Tambahkan bahan baku terlebih dahulu', true);
+      const sup0 = state.suppliers[0].supplier_id;
+      const b0 = state.bahan.find(b => b.supplier_id === sup0) || state.bahan[0];
+      poDraftItems = [{ bahan_id: b0.bahan_id, qty: Math.max(Number(b0.stok_minimum || 1), 1), harga: Number(b0.harga_beli_per_satuan || 0) }];
+
+      openModal('Buat Purchase Order (PO) Multi-Barang', `<form onsubmit="savePo(event)" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="${lbl}">Supplier Tujuan</label>
-            <select name="supplier_id" class="${inp}">${state.suppliers.map(s => `<option value="${s.supplier_id}">${esc(s.nama_supplier)}</option>`).join('')}</select>
+            <select id="po-supplier-sel" name="supplier_id" onchange="renderPoItems()" class="${inp}">${state.suppliers.map(s => `<option value="${s.supplier_id}">${esc(s.nama_supplier)}</option>`).join('')}</select>
           </div>
           <div>
             <label class="${lbl}">Tanggal Order</label>
             <input type="date" name="tanggal_order" value="${today()}" class="${inp}" />
           </div>
         </div>
-        <div>
-          <label class="${lbl}">Barang / Bahan yang Dipesan</label>
-          <select name="bahan_id" onchange="const o=this.selectedOptions[0]; this.form.harga_satuan.value=o.dataset.h; document.getElementById('po-sat-label').textContent=o.dataset.s; updatePoTotal(this.form);" class="${inp}">${state.bahan.map(b => `<option value="${b.bahan_id}" data-h="${b.harga_beli_per_satuan}" data-s="${esc(b.satuan)}">${b.bahan_id} — ${esc(b.nama_bahan)} (${esc(b.satuan)})</option>`).join('')}</select>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="${lbl}">Jumlah Pesan (<span id="po-sat-label">${esc(initSat)}</span>)</label>
-            <input required type="number" step="0.1" min="0.1" name="qty_order" value="1000" oninput="updatePoTotal(this.form)" class="${inp}" />
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="${lbl} mb-0">Daftar Barang yang Dipesan (<span id="po-item-count">1 barang</span>)</label>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="addLowStockForSupplier()" class="px-2 py-1 rounded-md border border-[var(--warning)] text-[var(--warning)] text-[11px] font-medium hover:opacity-80">+ Isi Stok Menipis</button>
+              <button type="button" onclick="addPoItem()" class="px-2.5 py-1 rounded-md border border-[var(--primary)] text-[var(--primary)] text-[11px] font-medium hover:bg-[var(--secondary)]">+ Tambah Barang</button>
+            </div>
           </div>
-          <div>
-            <label class="${lbl}">Harga per Satuan (Rp)</label>
-            <input required type="number" step="0.1" min="0" name="harga_satuan" value="${initHarga}" oninput="updatePoTotal(this.form)" class="${inp}" />
-          </div>
+          <div id="po-items-wrap" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
         </div>
-        <div class="px-3 py-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between text-xs">
-          <span class="text-[var(--muted)]">Estimasi Total PO</span>
-          <span id="po-total-preview" class="text-sm font-mono font-semibold">${rp(1000 * initHarga)}</span>
+
+        <div class="px-3.5 py-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between text-xs">
+          <span class="text-[var(--muted)]">Estimasi Total PO (semua barang)</span>
+          <span id="po-total-preview" class="text-sm sm:text-base font-mono font-semibold">Rp 0</span>
         </div>
-        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Buat PO</button></div>
-      </form>`);
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Buat PO &amp; Siapkan WA</button>
+        </div>
+      </form>`, true);
+      renderPoItems();
     }
+
     async function savePo(e) {
       e.preventDefault();
       try {
         const fd = new FormData(e.target);
-        const qty = Number(fd.get('qty_order')), harga = Number(fd.get('harga_satuan')), sub = Math.round(qty * harga);
-        const po_id = await nextId('pembelian','po_id','PO',4);
-        const po_detail_id = await nextId('pembelian_detail','po_detail_id','POD',4);
-        let r = await sb.from('pembelian').insert({ po_id, tanggal_order: fd.get('tanggal_order'), supplier_id: fd.get('supplier_id'), dibuat_oleh: state.profile.email, total_biaya: sub, status: 'Menunggu' });
+        if (!poDraftItems.length) throw new Error('Minimal 1 barang harus ditambahkan');
+        const validItems = poDraftItems.map(it => {
+          const qty = Number(it.qty || 0);
+          const harga = Number(it.harga || 0);
+          if (qty <= 0) throw new Error('Jumlah pesan tiap barang harus lebih dari 0');
+          return { bahan_id: it.bahan_id, qty_order: qty, harga_satuan: harga, subtotal_biaya: Math.round(qty * harga) };
+        });
+        const totalBiaya = validItems.reduce((a, x) => a + x.subtotal_biaya, 0);
+
+        const po_id = await nextId('pembelian', 'po_id', 'PO', 4);
+        const firstPodId = await nextId('pembelian_detail', 'po_detail_id', 'POD', 4);
+        let podNum = Number(String(firstPodId).replace(/\D/g, ''));
+
+        let r = await sb.from('pembelian').insert({
+          po_id,
+          tanggal_order: fd.get('tanggal_order'),
+          supplier_id: fd.get('supplier_id'),
+          dibuat_oleh: state.profile.email,
+          total_biaya: totalBiaya,
+          status: 'Menunggu'
+        });
         if (r.error) throw r.error;
-        r = await sb.from('pembelian_detail').insert({ po_detail_id, po_id, bahan_id: fd.get('bahan_id'), qty_order: qty, harga_satuan: harga, subtotal_biaya: sub });
+
+        const detailRows = validItems.map((it, i) => ({
+          po_detail_id: 'POD' + String(podNum + i).padStart(4, '0'),
+          po_id,
+          bahan_id: it.bahan_id,
+          qty_order: it.qty_order,
+          harga_satuan: it.harga_satuan,
+          subtotal_biaya: it.subtotal_biaya
+        }));
+        r = await sb.from('pembelian_detail').insert(detailRows);
         if (r.error) throw r.error;
-        closeModal(); toast(`PO ${po_id} berhasil dibuat — siap dikirim via WA!`); await refreshAll(); openPoWaModal(po_id);
+
+        closeModal();
+        toast(`PO ${po_id} (${detailRows.length} barang) berhasil dibuat!`);
+        await refreshAll();
+        openPoWaModal(po_id);
       } catch (err) { toast(err.message, true); }
     }
     async function terimaPo(id) {
