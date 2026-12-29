@@ -85,9 +85,18 @@
       </div>
 
       <form id="auth-form" onsubmit="submitAuth(event)" class="space-y-3 text-xs sm:text-sm">
-        <div id="signup-name-wrap" class="hidden">
-          <label class="block text-xs text-[var(--muted)] mb-1">Nama Lengkap</label>
-          <input name="nama_lengkap" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="mis. Budi Santoso" />
+        <div id="signup-name-wrap" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs text-[var(--muted)] mb-1">Nama Lengkap</label>
+            <input name="nama_lengkap" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="mis. Budi Santoso" />
+          </div>
+          <div>
+            <label class="block text-xs text-[var(--muted)] mb-1">Divisi / Posisi</label>
+            <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+              <option value="purchasing">Purchasing (Pembelian, Mutasi, Buat PO &amp; Terima Barang)</option>
+            </select>
+            <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
+          </div>
         </div>
         <div>
           <label class="block text-xs text-[var(--muted)] mb-1">Email</label>
@@ -161,7 +170,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="exportCsv('stok')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export CSV</button>
-              <button data-role="owner,kitchen" onclick="openMovModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium">+ Catat Mutasi</button>
+              <button data-role="owner,purchasing" onclick="openMovModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium">+ Catat Mutasi</button>
               <button data-role="owner" onclick="openBahanModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Bahan</button>
             </div>
           </div>
@@ -235,7 +244,7 @@
             <h2 class="text-sm sm:text-base font-semibold">Purchase Order (PO)</h2>
             <div class="flex gap-2">
               <button onclick="exportCsv('pembelian')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
-              <button data-role="owner" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
+              <button data-role="owner,purchasing" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -257,7 +266,7 @@
             </div>
             <div class="flex gap-2">
               <button onclick="exportCsv('pelanggan')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
-              <button data-role="owner,cashier" onclick="openPlgModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Pelanggan</button>
+              <button data-role="owner" onclick="openPlgModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Pelanggan</button>
             </div>
           </div>
           <input id="plg-search" type="search" placeholder="Cari nama, no HP, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
@@ -292,12 +301,12 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + Audit Log · <strong>Kitchen</strong>: stok, mutasi &amp; terima PO · <strong>Cashier</strong>: pelanggan &amp; poin.
+              <strong>Owner</strong>: akses penuh + Pelanggan + Audit Log · <strong>Purchasing</strong>: pembelian, mutasi stok, buat PO, kirim WA &amp; terima barang.
             </p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left border-collapse">
-              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Nama</th><th class="py-2 px-2">Email</th><th class="py-2 px-2">Role</th><th class="py-2 px-2 text-center">Aktif</th><th class="py-2 pl-2 text-right">Simpan</th></tr></thead>
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Nama</th><th class="py-2 px-2">Email</th><th class="py-2 px-2">Posisi Diminta</th><th class="py-2 px-2">Role Aktif</th><th class="py-2 px-2 text-center">Aktif</th><th class="py-2 pl-2 text-right">Aksi</th></tr></thead>
               <tbody id="tim-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
             </table>
           </div>
@@ -370,9 +379,10 @@
       try {
         if (authMode === 'signup') {
           const nama = fd.get('nama_lengkap').trim();
-          const { error } = await sb.auth.signUp({ email, password, options: { data: { nama_lengkap: nama } } });
+          const role_diminta = fd.get('role_diminta') || 'purchasing';
+          const { error } = await sb.auth.signUp({ email, password, options: { data: { nama_lengkap: nama, role_diminta } } });
           if (error) throw error;
-          toast('Akun berhasil dibuat! Cek email konfirmasi (jika aktif) lalu masuk.');
+          toast('Akun berhasil dibuat! Menunggu persetujuan Owner.');
         } else {
           const { error } = await sb.auth.signInWithPassword({ email, password });
           if (error) throw error;
@@ -398,10 +408,10 @@
     function renderTabs() {
       const r = state.profile.role;
       const defs = [
-        { id: 'ringkasan', label: 'Ringkasan', roles: ['owner','kitchen','cashier'] },
-        { id: 'stok', label: 'Manajemen Stok', roles: ['owner','kitchen','cashier'] },
-        { id: 'supplier', label: 'Supplier & PO', roles: ['owner','kitchen'] },
-        { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','cashier'] },
+        { id: 'ringkasan', label: 'Ringkasan', roles: ['owner','purchasing'] },
+        { id: 'stok', label: 'Manajemen Stok', roles: ['owner','purchasing'] },
+        { id: 'supplier', label: 'Supplier & PO', roles: ['owner','purchasing'] },
+        { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner'] },
         { id: 'audit', label: 'Audit Log', roles: ['owner'] },
         { id: 'tim', label: 'Tim & Role', roles: ['owner'] }
       ].filter(t => t.roles.includes(r));
@@ -452,10 +462,11 @@
         showScreen('pending-screen');
         return;
       }
+      const roleLabel = r => ({ purchasing: 'Purchasing', owner: 'Owner', pending: 'Menunggu' }[r] || '—');
       if (!prof || !prof.aktif || prof.role === 'pending') {
         document.getElementById('pending-msg').textContent = prof && !prof.aktif
           ? 'Akun kamu sedang dinonaktifkan oleh Owner.'
-          : 'Akun kamu sudah terdaftar, menunggu Owner menetapkan peran di tab Tim & Role.';
+          : `Akun kamu sudah terdaftar${prof?.role_diminta ? ` (posisi dipilih: ${roleLabel(prof.role_diminta)})` : ''}. Menunggu persetujuan Owner di tab Tim & Role.`;
         showScreen('pending-screen');
         return;
       }
@@ -479,11 +490,11 @@
         state.pergerakan = mRes.data || [];
         state.suppliers = sRes.data || [];
 
-        if (r === 'owner' || r === 'kitchen') {
+        if (r === 'owner' || r === 'purchasing') {
           const { data } = await sb.from('pembelian').select('*, suppliers(nama_supplier)').order('tanggal_order', { ascending: false }).order('po_id', { ascending: false }).limit(100);
           state.pembelian = data || [];
         }
-        if (r === 'owner' || r === 'cashier') {
+        if (r === 'owner') {
           const { data } = await sb.from('pelanggan').select('*').order('total_belanja', { ascending: false });
           state.pelanggan = data || [];
         }
@@ -509,7 +520,7 @@
         { l: 'Nilai Stok', v: rp(nilai), s: `${state.bahan.length} bahan aktif` },
         { l: 'Perlu Reorder', v: `${low.length} item`, s: `${low.filter(x => x.status_stok==='Kritis').length} Kritis` },
         { l: 'Supplier / PO', v: `${state.suppliers.length} sup`, s: `${poWait} PO menunggu` },
-        { l: 'Pelanggan', v: state.profile.role === 'kitchen' ? '—' : `${state.pelanggan.length} member`, s: state.profile.role === 'kitchen' ? 'Khusus Owner/Kasir' : `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` }
+        { l: 'Pelanggan', v: state.profile.role === 'owner' ? `${state.pelanggan.length} member` : '—', s: state.profile.role === 'owner' ? `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` : 'Khusus Owner' }
       ];
       document.getElementById('sum-kpis').innerHTML = kpis.map(k => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4"><div class="text-xs text-[var(--muted)]">${k.l}</div><div class="text-lg font-semibold mt-1">${k.v}</div><div class="text-xs text-[var(--muted)] mt-1">${k.s}</div></div>`).join('');
       document.getElementById('sum-lowstock').innerHTML = low.map(b => `<div class="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><span><strong>${esc(b.nama_bahan)}</strong> (${num(b.stok_akhir)}/${num(b.stok_minimum)} ${esc(b.satuan)})</span>${badge(b.status_stok)}</div>`).join('') || `<p class="text-xs text-[var(--muted)]">Semua stok Aman.</p>`;
@@ -532,7 +543,7 @@
           <td class="py-2 px-2 text-center">${badge(b.status_stok)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             <button onclick="showBahanHistory('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Histori</button>
-            ${['owner','kitchen'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Mutasi</button>` : ''}
+            ${['owner','purchasing'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Mutasi</button>` : ''}
             ${state.profile.role==='owner' ? `<button onclick="openBahanModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Edit</button>` : ''}
           </td>
         </tr>`).join('');
@@ -766,7 +777,7 @@
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             <button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>
-            ${p.status==='Menunggu' && ['owner','kitchen'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
+            ${p.status==='Menunggu' && ['owner','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
           </td>
         </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada Purchase Order.</td></tr>`;
     }
@@ -803,15 +814,30 @@
         </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada aktivitas terekam.</td></tr>`;
     }
 
+    function roleDimintaLabel(r) {
+      if (r === 'purchasing') return '<span class="px-1.5 py-0.5 rounded border text-[11px]" style="color:var(--warning);border-color:var(--warning)">Purchasing</span>';
+      return '<span class="text-[var(--muted)]">—</span>';
+    }
+
     function renderTim() {
       document.getElementById('tim-tbody').innerHTML = state.profiles.map(p => `
         <tr>
           <td class="py-2 pr-2 font-medium">${esc(p.nama_lengkap)}</td>
           <td class="py-2 px-2 text-[var(--muted)]">${esc(p.email)}</td>
-          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','cashier','kitchen','owner'].map(r => `<option ${p.role===r?'selected':''}>${r}</option>`).join('')}</select></td>
+          <td class="py-2 px-2 whitespace-nowrap">${roleDimintaLabel(p.role_diminta)}</td>
+          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','purchasing','owner'].map(r => `<option value="${r}" ${p.role===r?'selected':''}>${r}</option>`).join('')}</select></td>
           <td class="py-2 px-2 text-center"><input id="aktif-${p.id}" type="checkbox" ${p.aktif?'checked':''} /></td>
-          <td class="py-2 pl-2 text-right"><button onclick="saveRole('${p.id}')" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Simpan</button></td>
+          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+            ${p.role === 'pending' && p.role_diminta ? `<button onclick="approveRole('${p.id}','${p.role_diminta}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:var(--success)">Setujui</button>` : ''}
+            <button onclick="saveRole('${p.id}')" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Simpan</button>
+          </td>
         </tr>`).join('');
+    }
+
+    async function approveRole(id, role) {
+      const { error } = await sb.from('profiles').update({ role, aktif: true }).eq('id', id);
+      if (error) return toast(error.message, true);
+      toast(`Karyawan disetujui sebagai ${role}`); refreshAll();
     }
 
     async function saveRole(id) {
