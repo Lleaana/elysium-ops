@@ -93,8 +93,8 @@
           <div>
             <label class="block text-xs text-[var(--muted)] mb-1">Divisi / Posisi</label>
             <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
-              <option value="purchasing">Bagian Gudang (Stok, Mutasi, PO &amp; Terima Barang)</option>
-              <option value="manager">Manager (Operasional, Pelanggan &amp; Monitoring Audit Log)</option>
+              <option value="manager">Manager (Pembelian, PO, WA Supplier, Pelanggan &amp; Audit Log)</option>
+              <option value="purchasing">Bagian Gudang (Stok, Mutasi &amp; Terima Barang)</option>
             </select>
             <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
           </div>
@@ -245,7 +245,7 @@
             <h2 class="text-sm sm:text-base font-semibold">Purchase Order (PO)</h2>
             <div class="flex gap-2">
               <button onclick="exportCsv('pembelian')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
-              <button data-role="owner,manager,purchasing" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
+              <button data-role="owner,manager" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -302,7 +302,7 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + hapus data + Tim &amp; Role · <strong>Manager</strong>: kelola operasional, pelanggan &amp; pantau Audit Log · <strong>Gudang</strong>: stok, mutasi, buat PO, WA &amp; terima barang.
+              <strong>Owner</strong>: akses penuh + hapus data + Tim &amp; Role · <strong>Manager</strong>: pembelian, supplier, buat PO, kirim WA, pelanggan &amp; pantau Audit Log · <strong>Gudang</strong>: cek stok, mutasi &amp; terima barang.
             </p>
           </div>
           <div class="overflow-x-auto">
@@ -408,13 +408,14 @@
 
     function renderTabs() {
       const r = state.profile.role;
+      const pendingCnt = state.profiles.filter(p => p.role === 'pending').length;
       const defs = [
         { id: 'ringkasan', label: 'Ringkasan', roles: ['owner','manager','purchasing'] },
         { id: 'stok', label: 'Manajemen Stok', roles: ['owner','manager','purchasing'] },
         { id: 'supplier', label: 'Supplier & PO', roles: ['owner','manager','purchasing'] },
         { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','manager'] },
         { id: 'audit', label: 'Audit Log', roles: ['owner','manager'] },
-        { id: 'tim', label: 'Tim & Role', roles: ['owner'] }
+        { id: 'tim', label: pendingCnt > 0 ? `Tim & Role <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background:var(--warning)">${pendingCnt}</span>` : 'Tim & Role', roles: ['owner'] }
       ].filter(t => t.roles.includes(r));
 
       document.getElementById('nav-tabs').innerHTML = defs.map(t => `
@@ -509,6 +510,7 @@
         }
 
         renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderPlg(); renderAudit(); renderTim();
+        renderTabs();
         applyRoleVisibility();
       } catch (err) { toast(err.message, true); }
     }
@@ -763,8 +765,7 @@
           <div class="text-[var(--muted)]">${esc(s.kontak_nama)} · ${esc(s.no_telepon)}</div>
           <div class="text-[var(--muted)]">Termin ${s.termin_bayar_hari} hr · Lead time ${s.lead_time_hari} hr</div>
           <div class="pt-1.5 flex flex-wrap gap-1.5">
-            <button onclick="openWaSup('${s.supplier_id}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:#1f9d55">Chat WA</button>
-            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button>` : ''}
+            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openWaSup('${s.supplier_id}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:#1f9d55">Chat WA</button><button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button>` : ''}
             ${state.profile.role==='owner' ? `<button onclick="delSup('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--error)]">Hapus</button>` : ''}
           </div>
         </div>`).join('');
@@ -779,7 +780,7 @@
           <td class="py-2 px-2 font-mono text-[var(--muted)]">${p.tanggal_terima || '—'}</td>
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
-            <button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>
+            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
           </td>
         </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada Purchase Order.</td></tr>`;
