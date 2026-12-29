@@ -11,34 +11,63 @@
   <script src="./config.js"></script>
   <style>
     :root {
-      --bg: #f7f5f0;
+      --bg: #f6f3ed;
       --card: #ffffff;
-      --card-border: #ece8df;
-      --border: #ddd7cb;
-      --fg: #1e1916;
-      --muted: #6c635a;
+      --card-border: #ece6dc;
+      --border: #ddd4c6;
+      --fg: #1c1613;
+      --muted: #6c6157;
       --primary: #6f4226;
       --primary-fg: #ffffff;
-      --secondary: #ede7dd;
-      --success: #1d7a4d;
+      --secondary: #efe8dd;
+      --success: #1b7a4b;
       --warning: #b36a0d;
       --error: #b6362c;
+      --ring: rgba(111, 66, 38, 0.14);
     }
     html.dark {
-      --bg: #14110f;
-      --card: #1d1916;
-      --card-border: #2a2420;
-      --border: #362f29;
+      --bg: #120f0d;
+      --card: #1b1714;
+      --card-border: #2a241f;
+      --border: #362e27;
       --fg: #f4eee6;
-      --muted: #a89c90;
+      --muted: #a99d91;
       --primary: #d19a66;
-      --primary-fg: #1b130e;
-      --secondary: #2b231d;
+      --primary-fg: #1a120d;
+      --secondary: #28211b;
       --success: #46b57c;
       --warning: #e0a040;
       --error: #e06c60;
+      --ring: rgba(209, 154, 102, 0.18);
     }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    button { transition: opacity .15s ease, transform .1s ease, background-color .15s ease, border-color .15s ease; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    .tab-panel:not(.hidden) { animation: fadeUp .18s ease-out; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .ely-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(28, 22, 19, 0.04);
+    }
+    .ely-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid currentColor;
+      line-height: 1.3;
+    }
+    tr:hover td { background: var(--secondary); }
+    tbody tr td { transition: background-color .12s ease; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
   <script>
     if (localStorage.getItem('elysium-theme') === 'dark' || (!localStorage.getItem('elysium-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -129,36 +158,45 @@
 
   <!-- Main App -->
   <div id="app-screen" class="hidden">
-    <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)]">
+    <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)] shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <img src="./logo.jpg" alt="Elysium" class="w-10 h-10 rounded-lg object-contain bg-black p-0.5 border border-[var(--border)] shrink-0" />
+        <div class="flex items-center gap-3 min-w-0">
+          <img src="./logo.jpg" alt="Elysium" class="w-10 h-10 rounded-xl object-contain bg-black p-0.5 border border-[var(--border)] shadow-sm shrink-0" />
           <div class="min-w-0">
-            <h1 class="text-sm sm:text-base font-semibold truncate">Elysium Coffee and Space</h1>
-            <p class="text-xs text-[var(--muted)] truncate" id="user-badge">—</p>
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight truncate">Elysium Coffee and Space</h1>
+            <p class="text-xs text-[var(--muted)] truncate flex items-center gap-1.5" id="user-badge">—</p>
           </div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button onclick="refreshAll()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs hover:opacity-80">Refresh</button>
-          <button id="theme-toggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs hover:opacity-80">Tema</button>
-          <button onclick="logout()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs text-[var(--error)] hover:opacity-80">Keluar</button>
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button onclick="refreshAll()" title="Muat ulang data terbaru" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">Refresh</button>
+          <button id="theme-toggle" title="Ganti mode terang/gelap" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">Tema</button>
+          <button onclick="logout()" title="Keluar dari akun" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium text-[var(--error)] hover:bg-[var(--secondary)]">Keluar</button>
         </div>
       </div>
-      <div id="nav-tabs" class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-[var(--card-border)]"></div>
+      <div id="nav-tabs" class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar border-t border-[var(--card-border)]"></div>
     </header>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
       <!-- Ringkasan -->
       <section id="tab-ringkasan" class="tab-panel space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm sm:text-base font-semibold">Ringkasan Operasional</h2>
-            <p class="text-xs text-[var(--muted)]">Pantau kondisi stok, PO, kas, &amp; jatuh tempo secara real-time.</p>
+        <div class="ely-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="sum-greeting" class="text-base sm:text-lg font-semibold tracking-tight">Ringkasan Operasional</h2>
+              <span id="sum-health-pill" class="ely-badge" style="color:var(--success)">Siap Dipakai</span>
+            </div>
+            <p id="sum-date-line" class="text-xs text-[var(--muted)]">Pantau kondisi stok, PO, kas, &amp; jatuh tempo secara real-time.</p>
           </div>
-          <button data-role="owner,manager" onclick="openOwnerWaReport()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-90" style="background:#1f9d55">Kirim Laporan WA Owner</button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button data-role="owner,manager,purchasing" onclick="openMovModal()" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">+ Catat Mutasi</button>
+            <button data-role="owner,manager,purchasing" onclick="openOpnameModal()" class="px-3 py-2 rounded-lg border border-[var(--warning)] text-[var(--warning)] text-xs font-medium hover:bg-[var(--secondary)]">Opname Cepat</button>
+            <button data-role="owner,manager" onclick="openPoModal()" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium hover:opacity-90">+ Buat PO</button>
+            <button data-role="owner,manager" onclick="openKasModal('KELUAR')" class="px-3 py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium hover:bg-[var(--secondary)]">+ Kas Keluar</button>
+            <button data-role="owner,manager" onclick="openOwnerWaReport()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-90" style="background:#1f9d55">Kirim Laporan WA Owner</button>
+          </div>
         </div>
         <div id="sum-due-alerts" class="hidden"></div>
-        <div id="sum-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div id="sum-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
             <h2 class="text-sm font-semibold">Bahan Perlu Reorder</h2>
@@ -433,6 +471,9 @@
         </div>
       </section>
     </main>
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-[11px] text-[var(--muted)] border-t border-[var(--card-border)] mt-4">
+      Elysium Coffee and Space · Trawas &nbsp;·&nbsp; Sistem Manajemen Stok, Supplier, PO, Kas &amp; Pelanggan
+    </footer>
   </div>
 
   <!-- Modal -->
@@ -588,7 +629,7 @@
     function badge(val) {
       const m = { Kritis:'var(--error)', Menipis:'var(--warning)', Aman:'var(--success)', Menunggu:'var(--warning)', Diterima:'var(--success)', Batal:'var(--error)', VIP:'var(--primary)', Gold:'var(--warning)', INSERT:'var(--success)', UPDATE:'var(--warning)', DELETE:'var(--error)' };
       const c = m[val] || 'var(--muted)';
-      return `<span class="px-1.5 py-0.5 rounded border text-[11px] font-medium" style="color:${c};border-color:${c}">${esc(val)}</span>`;
+      return `<span class="ely-badge" style="color:${c}">${esc(val)}</span>`;
     }
 
     async function bootSession() {
@@ -667,13 +708,38 @@
       const nilai = state.bahan.reduce((a, b) => a + Number(b.nilai_stok_akhir || 0), 0);
       const low = state.bahan.filter(b => b.status_stok !== 'Aman');
       const poWait = state.pembelian.filter(p => p.status === 'Menunggu').length;
+      const greetEl = document.getElementById('sum-greeting');
+      if (greetEl && state.profile) {
+        greetEl.textContent = `Halo, ${state.profile.nama_lengkap || state.profile.email}`;
+      }
+      const dateEl = document.getElementById('sum-date-line');
+      if (dateEl) {
+        const niceDate = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        dateEl.textContent = `${niceDate} · Data tersinkron otomatis dari cloud untuk seluruh tim.`;
+      }
+      const healthEl = document.getElementById('sum-health-pill');
+      if (healthEl) {
+        if (low.length > 0) {
+          healthEl.textContent = `${low.length} bahan perlu reorder`;
+          healthEl.style.color = low.some(x => x.status_stok === 'Kritis') ? 'var(--error)' : 'var(--warning)';
+        } else {
+          healthEl.textContent = state.bahan.length ? 'Semua stok Aman' : 'Siap Input Data';
+          healthEl.style.color = 'var(--success)';
+        }
+      }
       const kpis = [
-        { l: 'Nilai Stok', v: rp(nilai), s: `${state.bahan.length} bahan aktif` },
-        { l: 'Perlu Reorder', v: `${low.length} item`, s: `${low.filter(x => x.status_stok==='Kritis').length} Kritis` },
-        { l: 'Supplier / PO', v: `${state.suppliers.length} sup`, s: `${poWait} PO menunggu` },
-        { l: 'Pelanggan', v: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.length} member` : '—', s: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` : 'Khusus Owner/Manager' }
+        { l: 'Nilai Stok', v: rp(nilai), s: `${state.bahan.length} bahan aktif`, col: 'var(--primary)' },
+        { l: 'Perlu Reorder', v: `${low.length} item`, s: `${low.filter(x => x.status_stok==='Kritis').length} Kritis · ${low.filter(x => x.status_stok==='Menipis').length} Menipis`, col: low.length ? 'var(--warning)' : 'var(--success)' },
+        { l: 'Supplier / PO', v: `${state.suppliers.length} sup`, s: `${poWait} PO menunggu diterima`, col: 'var(--fg)' },
+        { l: 'Pelanggan', v: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.length} member` : '—', s: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` : 'Khusus Owner/Manager', col: 'var(--fg)' }
       ];
-      document.getElementById('sum-kpis').innerHTML = kpis.map(k => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4"><div class="text-xs text-[var(--muted)]">${k.l}</div><div class="text-lg font-semibold mt-1">${k.v}</div><div class="text-xs text-[var(--muted)] mt-1">${k.s}</div></div>`).join('');
+      document.getElementById('sum-kpis').innerHTML = kpis.map(k => `
+        <div class="ely-card p-4 sm:p-5 flex flex-col justify-between">
+          <div class="text-xs font-medium text-[var(--muted)]">${k.l}</div>
+          <div class="text-lg sm:text-2xl font-semibold tracking-tight font-mono mt-1.5" style="color:${k.col}">${k.v}</div>
+          <div class="text-xs text-[var(--muted)] mt-1.5">${k.s}</div>
+        </div>
+      `).join('');
 
       // Peringatan Jatuh Tempo <= 3 hari / Overdue di tab Ringkasan (khusus Owner & Manager)
       const dueBox = document.getElementById('sum-due-alerts');
