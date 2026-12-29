@@ -148,6 +148,14 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
       <!-- Ringkasan -->
       <section id="tab-ringkasan" class="tab-panel space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold">Ringkasan Operasional</h2>
+            <p class="text-xs text-[var(--muted)]">Pantau kondisi stok, PO, kas, &amp; jatuh tempo secara real-time.</p>
+          </div>
+          <button data-role="owner,manager" onclick="openOwnerWaReport()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-90" style="background:#1f9d55">Kirim Laporan WA Owner</button>
+        </div>
+        <div id="sum-due-alerts" class="hidden"></div>
         <div id="sum-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
@@ -171,6 +179,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="exportCsv('stok')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export CSV</button>
+              <button data-role="owner,manager,purchasing" onclick="openOpnameModal()" class="px-3 py-1.5 rounded-lg border border-[var(--warning)] text-[var(--warning)] text-xs font-medium">Opname Cepat</button>
               <button data-role="owner,manager,purchasing" onclick="openMovModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium">+ Catat Mutasi</button>
               <button data-role="owner,manager" onclick="openBahanModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Bahan</button>
             </div>
@@ -266,6 +275,7 @@
               <p class="text-xs text-[var(--muted)]">Saldo awal otomatis dibawa dari sisa saldo minggu sebelumnya — bebas salah salin antar minggu.</p>
             </div>
             <div class="flex flex-wrap gap-2">
+              <button onclick="printKasPdf()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Cetak PDF</button>
               <button onclick="exportKasCsv()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export CSV</button>
               <button onclick="openKasModal('MASUK')" class="px-3 py-1.5 rounded-lg font-medium text-xs text-white" style="background:var(--success)">+ Kas Masuk (Modal)</button>
               <button onclick="openKasModal('KELUAR')" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Kas Keluar</button>
@@ -662,6 +672,28 @@
         { l: 'Pelanggan', v: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.length} member` : '—', s: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` : 'Khusus Owner/Manager' }
       ];
       document.getElementById('sum-kpis').innerHTML = kpis.map(k => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4"><div class="text-xs text-[var(--muted)]">${k.l}</div><div class="text-lg font-semibold mt-1">${k.v}</div><div class="text-xs text-[var(--muted)] mt-1">${k.s}</div></div>`).join('');
+
+      // Peringatan Jatuh Tempo <= 3 hari / Overdue di tab Ringkasan (khusus Owner & Manager)
+      const dueBox = document.getElementById('sum-due-alerts');
+      if (dueBox && ['owner','manager'].includes(state.profile?.role) && state.kasReady) {
+        const soonLimit = addDaysIso(today(), 3);
+        const dueSoon = state.kas.filter(k => k.status_bayar !== 'Lunas' && k.jatuh_tempo && k.jatuh_tempo <= soonLimit);
+        if (dueSoon.length) {
+          const sumDue = dueSoon.reduce((a, k) => a + Number(k.nominal), 0);
+          dueBox.classList.remove('hidden');
+          dueBox.innerHTML = `<div class="p-3.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2" style="border-color:var(--error);background:var(--card)">
+            <div>
+              <div class="font-semibold" style="color:var(--error)">Perhatian: ${dueSoon.length} tagihan jatuh tempo ≤ 3 hari / lewat (${rp(sumDue)})</div>
+              <div class="text-[var(--muted)] mt-0.5">${dueSoon.slice(0,3).map(k => `${esc(k.suppliers?.nama_supplier || k.pihak_terkait || k.detail)} (${k.jatuh_tempo})`).join(' · ')}</div>
+            </div>
+            <button onclick="state.kasShowAll=true;switchTab('kas');renderKas();" class="px-3 py-1.5 rounded-lg font-medium text-white shrink-0" style="background:var(--error)">Cek Kas &amp; Modal</button>
+          </div>`;
+        } else {
+          dueBox.classList.add('hidden');
+        }
+      } else if (dueBox) {
+        dueBox.classList.add('hidden');
+      }
       document.getElementById('sum-lowstock').innerHTML = low.map(b => `<div class="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><span><strong>${esc(b.nama_bahan)}</strong> (${num(b.stok_akhir)}/${num(b.stok_minimum)} ${esc(b.satuan)})</span>${badge(b.status_stok)}</div>`).join('') || `<p class="text-xs text-[var(--muted)]">Semua stok Aman.</p>`;
       document.getElementById('sum-mov').innerHTML = state.pergerakan.slice(0, 6).map(m => `<div class="flex justify-between p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><span>${esc(m.bahan_baku?.nama_bahan || m.bahan_id)} · <span class="text-[var(--muted)]">${esc(m.jenis_pergerakan)}</span></span><span class="font-mono" style="color:${m.qty_perubahan>=0?'var(--success)':'var(--error)'}">${m.qty_perubahan>=0?'+':''}${num(m.qty_perubahan)}</span></div>`).join('');
     }
@@ -918,6 +950,7 @@
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             ${p.bukti_terima_url ? `<button onclick="viewNota('${esc(p.bukti_terima_url)}','Bukti Terima ${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Nota</button>` : ''}
+            <button onclick="printPoPdf('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">PDF</button>
             ${['owner','manager'].includes(state.profile.role) && p.status !== 'Batal' ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button><button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager'].includes(state.profile.role) ? `<button onclick="batalPo('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]">Batal</button>` : ''}
@@ -1400,6 +1433,245 @@
       return data;
     }
 
+    // -------- 1. STOK OPNAME CEPAT (Input fisik langsung, selisih otomatis) --------
+    function openOpnameModal() {
+      if (!state.bahan.length) return toast('Belum ada data bahan baku', true);
+      openModal('Stok Opname Cepat (Hitung Fisik Rak)', `<form onsubmit="saveOpnameBatch(event)" class="space-y-3">
+        <p class="text-xs text-[var(--muted)]">Ketik <strong>jumlah fisik</strong> yang kamu lihat di rak/gudang. Selisih (+/−) otomatis dihitung &amp; hanya bahan yang berubah yang akan dicatat.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div><label class="${lbl}">Tanggal Opname</label><input type="date" name="tanggal" value="${today()}" class="${inp}" /></div>
+          <div><label class="${lbl}">Catatan Umum</label><input name="catatan" placeholder="mis. Opname tutup toko malam" class="${inp}" /></div>
+        </div>
+        <div class="max-h-80 overflow-y-auto border border-[var(--border)] rounded-lg divide-y divide-[var(--card-border)]">
+          ${state.bahan.map(b => `
+            <div class="p-2.5 flex items-center gap-2 text-xs">
+              <div class="flex-1 min-w-0">
+                <div class="font-medium truncate">${esc(b.nama_bahan)} <span class="text-[var(--muted)] font-mono">${b.bahan_id}</span></div>
+                <div class="text-[var(--muted)] font-mono">Sistem: ${num(b.stok_akhir)} ${esc(b.satuan)}</div>
+              </div>
+              <input type="number" step="0.1" min="0" data-bid="${b.bahan_id}" data-sys="${b.stok_akhir}" data-sat="${esc(b.satuan)}" placeholder="Fisik" oninput="updateOpnameDiff(this)" class="opn-input w-24 px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg)] font-mono text-right" />
+              <span id="opn-diff-${b.bahan_id}" class="w-20 text-right font-mono text-[11px] text-[var(--muted)]">—</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan Opname</button>
+        </div>
+      </form>`, true);
+    }
+
+    function updateOpnameDiff(el) {
+      const bid = el.dataset.bid;
+      const sys = Number(el.dataset.sys || 0);
+      const out = document.getElementById(`opn-diff-${bid}`);
+      if (!out) return;
+      if (el.value === '') { out.textContent = '—'; out.style.color = 'var(--muted)'; return; }
+      const diff = Number((Number(el.value) - sys).toFixed(1));
+      out.textContent = diff === 0 ? 'Cocok' : `${diff > 0 ? '+' : ''}${num(diff)}`;
+      out.style.color = diff === 0 ? 'var(--success)' : diff > 0 ? 'var(--success)' : 'var(--error)';
+    }
+
+    async function saveOpnameBatch(e) {
+      e.preventDefault();
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const tgl = fd.get('tanggal') || today();
+          const cat = (fd.get('catatan') || '').trim();
+          const inputs = Array.from(e.target.querySelectorAll('.opn-input'));
+          const changes = [];
+          inputs.forEach(el => {
+            if (el.value === '') return;
+            const sys = Number(el.dataset.sys || 0);
+            const fisik = Number(el.value);
+            const diff = Number((fisik - sys).toFixed(1));
+            if (diff !== 0) {
+              changes.push({
+                bahan_id: el.dataset.bid,
+                satuan: el.dataset.sat,
+                qty_perubahan: diff,
+                keterangan: `Opname fisik ${num(fisik)} vs sistem ${num(sys)}${cat ? ' · ' + cat : ''}`
+              });
+            }
+          });
+          if (!changes.length) return toast('Tidak ada selisih stok untuk disimpan');
+          const firstLog = await nextId('pergerakan_stok', 'log_id', 'LOG', 5);
+          const baseNum = Number(String(firstLog).replace(/\D/g, ''));
+          const rows = changes.map((c, i) => ({
+            log_id: 'LOG' + String(baseNum + i).padStart(5, '0'),
+            tanggal: tgl,
+            bahan_id: c.bahan_id,
+            jenis_pergerakan: 'Penyesuaian Opname',
+            referensi_id: `OPN-${tgl.replaceAll('-', '')}`,
+            qty_perubahan: c.qty_perubahan,
+            satuan: c.satuan,
+            keterangan: c.keterangan
+          }));
+          const { error } = await sb.from('pergerakan_stok').insert(rows);
+          if (error) throw error;
+          closeModal();
+          toast(`${rows.length} penyesuaian opname berhasil disimpan!`);
+          refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
+    }
+
+    // -------- 2. 1-KLIK LAPORAN TUTUP BUKU KE WHATSAPP OWNER --------
+    function openOwnerWaReport() {
+      const start = getMondayIso(today());
+      const end = addDaysIso(start, 6);
+      const low = state.bahan.filter(b => b.status_stok !== 'Aman');
+      const poWait = state.pembelian.filter(p => p.status === 'Menunggu');
+      const priorKas = state.kas.filter(k => k.tanggal < start).reduce((a, k) => a + (k.tipe === 'MASUK' ? Number(k.nominal) : -Number(k.nominal)), 0);
+      const wkKas = state.kas.filter(k => k.tanggal >= start && k.tanggal <= end);
+      const wkMasuk = wkKas.filter(k => k.tipe === 'MASUK').reduce((a, k) => a + Number(k.nominal), 0);
+      const wkKeluar = wkKas.filter(k => k.tipe === 'KELUAR').reduce((a, k) => a + Number(k.nominal), 0);
+      const sisa = priorKas + wkMasuk - wkKeluar;
+      const unpaid = state.kas.filter(k => k.status_bayar !== 'Lunas');
+      const unpaidSum = unpaid.reduce((a, k) => a + Number(k.nominal), 0);
+      const soonLimit = addDaysIso(today(), 3);
+      const dueSoon = unpaid.filter(k => k.jatuh_tempo && k.jatuh_tempo <= soonLimit);
+
+      const lines = [
+        `*LAPORAN OPERASIONAL — ELYSIUM COFFEE & SPACE*`,
+        `Tanggal: ${today()}`,
+        `Minggu: ${start} s.d. ${end}`,
+        ``,
+        `*Ringkasan Kas Mingguan:*`,
+        `• Saldo Awal: ${rp(priorKas)}`,
+        `• Kas Masuk: ${rp(wkMasuk)}`,
+        `• Kas Keluar: ${rp(wkKeluar)}`,
+        `• *Sisa Saldo: ${rp(sisa)}*`,
+        ``,
+        `*Tagihan & PO:*`,
+        `• PO Menunggu Diterima: ${poWait.length} PO`,
+        `• Belum Lunas / Reimburse: ${unpaid.length} catatan (${rp(unpaidSum)})`,
+        ...(dueSoon.length ? [`• ⚠️ Jatuh Tempo ≤3 Hari: ${dueSoon.length} tagihan`] : []),
+        ``,
+        `*Stok Perlu Reorder (${low.length} item):*`,
+        ...(low.length ? low.slice(0, 10).map(b => `• [${b.status_stok}] ${b.nama_bahan}: ${num(b.stok_akhir)}/${num(b.stok_minimum)} ${b.satuan}`) : ['• Semua stok dalam kondisi Aman']),
+        ``,
+        `Dikirim oleh: ${state.profile.nama_lengkap || state.profile.email}`
+      ];
+      const msg = lines.join('\n');
+      openModal('Laporan Tutup Buku ke WhatsApp Owner', `<div class="space-y-3 text-xs">
+        <div>
+          <label class="${lbl}">Nomor WhatsApp Tujuan (opsional — kosongkan untuk pilih kontak di WA)</label>
+          <input id="owner-wa-phone" placeholder="contoh: 0812-xxxx-xxxx" class="${inp}" />
+        </div>
+        <div>
+          <label class="${lbl}">Isi Laporan (otomatis &amp; bisa diedit)</label>
+          <textarea id="owner-wa-text" rows="12" class="${inp} font-mono text-xs leading-relaxed">${esc(msg)}</textarea>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" onclick="navigator.clipboard?.writeText(document.getElementById('owner-wa-text').value).then(()=>toast('Laporan disalin!'))" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] font-medium">Salin Teks</button>
+          <button type="button" onclick="sendOwnerWa()" class="px-4 py-2 rounded-lg font-medium text-white" style="background:#1f9d55">Buka &amp; Kirim via WhatsApp</button>
+        </div>
+      </div>`, true);
+    }
+
+    function sendOwnerWa() {
+      const phone = normalizeWa(document.getElementById('owner-wa-phone')?.value || '');
+      const text = encodeURIComponent(document.getElementById('owner-wa-text')?.value || '');
+      const url = phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+      window.open(url, '_blank', 'noopener');
+    }
+
+    // -------- 3. CETAK / SIMPAN PDF RESMI (PO & KAS MINGGUAN) --------
+    function openPrintWindow(title, bodyHtml) {
+      const w = window.open('', '_blank');
+      if (!w) return toast('Izinkan pop-up browser untuk mencetak PDF', true);
+      w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><title>${esc(title)}</title>
+        <style>
+          body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1e1916;margin:28px;font-size:12px;line-height:1.45;}
+          .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #6f4226;padding-bottom:12px;margin-bottom:18px;}
+          h1{margin:0;font-size:18px;color:#6f4226;}
+          h2{margin:16px 0 8px;font-size:13px;}
+          table{width:100%;border-collapse:collapse;margin-top:8px;}
+          th,td{border:1px solid #ddd7cb;padding:6px 8px;text-align:left;}
+          th{background:#f7f5f0;font-weight:600;}
+          .r{text-align:right;} .mono{font-variant-numeric:tabular-nums;}
+          .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0;}
+          .kpi{border:1px solid #ddd7cb;border-radius:6px;padding:8px 10px;}
+          .kpi .lbl{font-size:11px;color:#6c635a;} .kpi .val{font-size:14px;font-weight:700;margin-top:2px;}
+          .sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:42px;text-align:center;}
+          .sign-line{border-top:1px solid #1e1916;margin-top:52px;padding-top:4px;}
+          @media print{.no-print{display:none;}body{margin:14px;}}
+        </style></head><body>
+        <div class="no-print" style="margin-bottom:14px;text-align:right;"><button onclick="window.print()" style="padding:7px 14px;background:#6f4226;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:600;">Cetak / Simpan PDF</button></div>
+        ${bodyHtml}
+        </body></html>`);
+      w.document.close();
+    }
+
+    async function printPoPdf(poId) {
+      try {
+        const [hdrRes, itRes] = await Promise.all([
+          sb.from('pembelian').select('*, suppliers(nama_supplier, kontak_nama, no_telepon, kota, termin_bayar_hari)').eq('po_id', poId).single(),
+          sb.from('pembelian_detail').select('*, bahan_baku(nama_bahan, satuan)').eq('po_id', poId)
+        ]);
+        if (hdrRes.error) throw hdrRes.error;
+        if (itRes.error) throw itRes.error;
+        const p = hdrRes.data, s = p.suppliers || {}, items = itRes.data || [];
+        const html = `
+          <div class="hdr">
+            <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Dokumen Resmi Purchase Order (PO)</div></div>
+            <div class="r"><strong>${esc(p.po_id)}</strong><br/>Tanggal: ${esc(p.tanggal_order)}<br/>Status: <strong>${esc(p.status)}</strong></div>
+          </div>
+          <p><strong>Kepada Supplier:</strong> ${esc(s.nama_supplier || p.supplier_id)} ${s.kota ? '(' + esc(s.kota) + ')' : ''}<br/>
+          <strong>PIC / WhatsApp:</strong> ${esc(s.kontak_nama || '—')} · ${esc(s.no_telepon || '—')} | <strong>Termin:</strong> ${s.termin_bayar_hari ?? 0} hari</p>
+          <table>
+            <thead><tr><th>No</th><th>Nama Barang</th><th class="r">Qty</th><th class="r">Harga Satuan</th><th class="r">Subtotal</th></tr></thead>
+            <tbody>
+              ${items.map((it, i) => `<tr><td>${i+1}</td><td>${esc(it.bahan_baku?.nama_bahan || it.bahan_id)}</td><td class="r mono">${num(it.qty_order)} ${esc(it.bahan_baku?.satuan || '')}</td><td class="r mono">${rp(it.harga_satuan)}</td><td class="r mono">${rp(it.subtotal_biaya)}</td></tr>`).join('')}
+              <tr><td colspan="4" class="r"><strong>TOTAL ESTIMASI PO</strong></td><td class="r mono"><strong>${rp(p.total_biaya)}</strong></td></tr>
+            </tbody>
+          </table>
+          <div class="sign">
+            <div><div>Dibuat Oleh (Elysium Coffee &amp; Space)</div><div class="sign-line">${esc(p.dibuat_oleh || 'Manager / Owner')}</div></div>
+            <div><div>Diterima / Disetujui Supplier</div><div class="sign-line">${esc(s.kontak_nama || s.nama_supplier || 'Supplier')}</div></div>
+          </div>`;
+        openPrintWindow(`PO ${p.po_id} - Elysium Coffee and Space`, html);
+      } catch (err) { toast('Gagal memuat PDF PO: ' + err.message, true); }
+    }
+
+    function printKasPdf() {
+      ensureKasWeek();
+      const start = state.kasWeekStart, end = addDaysIso(start, 6);
+      const label = state.kasShowAll ? 'Semua Periode' : `${fmtShortDate(start)} – ${fmtShortDate(end)}`;
+      const prior = state.kasShowAll ? [] : state.kas.filter(k => k.tanggal < start);
+      const saldoAwal = state.kasShowAll ? 0 : (state.kasSaldoServer?.date === start ? state.kasSaldoServer.val : prior.reduce((a, k) => a + (k.tipe === 'MASUK' ? Number(k.nominal) : -Number(k.nominal)), 0));
+      const rows = (state.kasShowAll ? state.kas : state.kas.filter(k => k.tanggal >= start && k.tanggal <= end)).slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      const masuk = rows.filter(k => k.tipe === 'MASUK').reduce((a, k) => a + Number(k.nominal), 0);
+      const keluar = rows.filter(k => k.tipe === 'KELUAR').reduce((a, k) => a + Number(k.nominal), 0);
+      const sisa = saldoAwal + masuk - keluar;
+
+      const html = `
+        <div class="hdr">
+          <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Laporan Kas &amp; Modal Mingguan</div></div>
+          <div class="r"><strong>Periode:</strong> ${esc(label)}<br/>Dicetak: ${today()}</div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">Saldo Awal</div><div class="val mono">${rp(saldoAwal)}</div></div>
+          <div class="kpi"><div class="lbl">Total Kas Masuk</div><div class="val mono">${rp(masuk)}</div></div>
+          <div class="kpi"><div class="lbl">Total Kas Keluar</div><div class="val mono">${rp(keluar)}</div></div>
+          <div class="kpi"><div class="lbl">Sisa Saldo</div><div class="val mono">${rp(sisa)}</div></div>
+        </div>
+        <h2>Rincian Transaksi</h2>
+        <table>
+          <thead><tr><th>Tanggal</th><th>ID</th><th>Kategori</th><th>Detail &amp; Pihak</th><th>Metode / Status</th><th class="r">Masuk</th><th class="r">Keluar</th></tr></thead>
+          <tbody>
+            ${rows.map(k => `<tr><td>${k.tanggal}</td><td class="mono">${k.kas_id}</td><td>${esc(k.kategori)}</td><td>${esc(k.detail)} (${esc(k.suppliers?.nama_supplier || k.pihak_terkait || '—')})</td><td>${esc(k.metode_bayar)} · ${esc(k.status_bayar)}</td><td class="r mono">${k.tipe==='MASUK'?rp(k.nominal):'—'}</td><td class="r mono">${k.tipe==='KELUAR'?rp(k.nominal):'—'}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        <div class="sign">
+          <div><div>Disusun Oleh (Manager)</div><div class="sign-line">&nbsp;</div></div>
+          <div><div>Mengetahui (Owner)</div><div class="sign-line">&nbsp;</div></div>
+        </div>`;
+      openPrintWindow(`Laporan Kas ${label} - Elysium Coffee and Space`, html);
+    }
+
     // CRUD Modals (dengan label jelas & petunjuk agar mudah dipahami karyawan)
     function openMovModal(bid='') {
       openModal('Catat Mutasi Stok', `<form onsubmit="saveMov(event)" class="space-y-3.5">
@@ -1600,6 +1872,9 @@
                 <span id="po-sub-${idx}" class="font-mono font-semibold text-xs">${rp(sub)}</span>
               </div>
             </div>
+            <div id="po-price-warn-${idx}" class="text-[11px] font-medium ${Number(it.harga) > Number(b.harga_beli_per_satuan || 0) && Number(b.harga_beli_per_satuan || 0) > 0 ? '' : 'hidden'}" style="color:var(--warning)">
+              ${renderPriceWarnText(it.harga, b.harga_beli_per_satuan)}
+            </div>
           </div>
         `;
       }).join('');
@@ -1622,10 +1897,25 @@
       renderPoItems();
     }
 
+    function renderPriceWarnText(newHarga, masterHarga) {
+      const n = Number(newHarga || 0), m = Number(masterHarga || 0);
+      if (m <= 0 || n <= m) return '';
+      const diff = n - m;
+      const pct = ((diff / m) * 100).toFixed(1);
+      return `▲ Harga naik +${rp(diff)} (+${pct}%) dari harga master (${rp(m)})`;
+    }
+
     function updatePoItemField(idx, field, val) {
       poDraftItems[idx][field] = Number(val || 0);
       const subEl = document.getElementById(`po-sub-${idx}`);
       if (subEl) subEl.textContent = rp((Number(poDraftItems[idx].qty) || 0) * (Number(poDraftItems[idx].harga) || 0));
+      const warnEl = document.getElementById(`po-price-warn-${idx}`);
+      if (warnEl) {
+        const b = state.bahan.find(x => x.bahan_id === poDraftItems[idx].bahan_id) || {};
+        const txt = renderPriceWarnText(poDraftItems[idx].harga, b.harga_beli_per_satuan);
+        warnEl.textContent = txt;
+        warnEl.classList.toggle('hidden', !txt);
+      }
       updatePoGrandTotal();
     }
 
