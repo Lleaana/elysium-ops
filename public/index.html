@@ -644,13 +644,110 @@
       a.click();
     }
 
+    function normalizeWa(phone) {
+      let digits = String(phone || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+      else if (digits.startsWith('8')) digits = '62' + digits;
+      return digits;
+    }
+
+    function openWaSup(supId) {
+      const s = state.suppliers.find(x => x.supplier_id === supId);
+      if (!s) return;
+      const wa = normalizeWa(s.no_telepon);
+      if (!wa) return toast('Nomor WhatsApp supplier belum valid', true);
+      const msg = [
+        `Halo *${s.kontak_nama || s.nama_supplier}* (${s.nama_supplier}),`,
+        `Kami dari *Elysium Coffee and Space* ingin menanyakan ketersediaan stok & pemesanan barang.`,
+        `Terima kasih.`
+      ].join('\n');
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    }
+
+    async function openPoWaModal(poId) {
+      try {
+        const [hdrRes, itRes] = await Promise.all([
+          sb.from('pembelian').select('*, suppliers(nama_supplier, kontak_nama, no_telepon, termin_bayar_hari)').eq('po_id', poId).single(),
+          sb.from('pembelian_detail').select('*, bahan_baku(nama_bahan, satuan)').eq('po_id', poId)
+        ]);
+        if (hdrRes.error) throw hdrRes.error;
+        if (itRes.error) throw itRes.error;
+        const p = hdrRes.data;
+        const s = p.suppliers || {};
+        const items = itRes.data || [];
+        const wa = normalizeWa(s.no_telepon);
+
+        const itemLines = items.map((it, idx) =>
+          `${idx + 1}. ${it.bahan_baku?.nama_bahan || it.bahan_id} — ${num(it.qty_order)} ${it.bahan_baku?.satuan || ''} x ${rp(it.harga_satuan)} = ${rp(it.subtotal_biaya)}`
+        ).join('\n');
+
+        const pesan = [
+          `*PURCHASE ORDER — ELYSIUM COFFEE AND SPACE*`,
+          `No. PO: *${p.po_id}*`,
+          `Tanggal: ${p.tanggal_order}`,
+          `Kepada: *${s.kontak_nama || s.nama_supplier}* (${s.nama_supplier || p.supplier_id})`,
+          ``,
+          `*Rincian Pesanan:*`,
+          itemLines || '—',
+          ``,
+          `*Total Estimasi: ${rp(p.total_biaya)}*`,
+          `Termin Pembayaran: ${s.termin_bayar_hari ?? 0} hari`,
+          ``,
+          `Mohon konfirmasi ketersediaan & jadwal pengiriman. Terima kasih.`
+        ].join('\n');
+
+        const waUrlBase = wa ? `https://wa.me/${wa}?text=` : '';
+        openModal(`Kirim PO ${p.po_id} via WhatsApp`, `
+          <div class="space-y-3.5 text-xs">
+            <div class="px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-medium">${esc(s.nama_supplier || p.supplier_id)}</div>
+                <div class="text-[var(--muted)]">${esc(s.kontak_nama || '—')} · ${esc(s.no_telepon || 'No WA belum diisi')}</div>
+              </div>
+              ${badge(p.status)}
+            </div>
+            <div>
+              <label class="${lbl}">Preview Pesan WhatsApp (bisa diedit sebelum dikirim)</label>
+              <textarea id="wa-po-text" rows="10" class="${inp} font-mono text-xs leading-relaxed">${esc(pesan)}</textarea>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 pt-1">
+              <button type="button" onclick="copyWaText()" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] font-medium">Salin Teks</button>
+              ${waUrlBase
+                ? `<button type="button" onclick="sendWaFromModal('${waUrlBase}')" class="px-4 py-2 rounded-lg font-medium text-white" style="background:#1f9d55">Buka &amp; Kirim via WhatsApp</button>`
+                : `<span class="px-3 py-2 text-[var(--error)]">Lengkapi No WA di data supplier dulu.</span>`}
+            </div>
+          </div>
+        `);
+      } catch (err) {
+        toast('Gagal memuat detail PO: ' + err.message, true);
+      }
+    }
+
+    function sendWaFromModal(waUrlBase) {
+      const text = document.getElementById('wa-po-text')?.value || '';
+      window.open(waUrlBase + encodeURIComponent(text), '_blank', 'noopener');
+    }
+
+    function copyWaText() {
+      const text = document.getElementById('wa-po-text')?.value || '';
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => toast('Pesan PO disalin!')).catch(() => toast('Gagal menyalin teks', true));
+      } else {
+        toast('Browser tidak mendukung salin otomatis', true);
+      }
+    }
+
     function renderSup() {
       document.getElementById('sup-grid').innerHTML = state.suppliers.map(s => `
         <div class="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1.5 text-xs">
           <div class="flex justify-between"><div><div class="font-mono text-[var(--muted)]">${s.supplier_id} · ${esc(s.kota)}</div><div class="text-sm font-semibold">${esc(s.nama_supplier)}</div></div><span class="px-2 py-0.5 h-fit rounded-full bg-[var(--card)] border border-[var(--border)]">${esc(s.kategori_pasokan)}</span></div>
           <div class="text-[var(--muted)]">${esc(s.kontak_nama)} · ${esc(s.no_telepon)}</div>
           <div class="text-[var(--muted)]">Termin ${s.termin_bayar_hari} hr · Lead time ${s.lead_time_hari} hr</div>
-          ${state.profile.role==='owner' ? `<div class="pt-1.5 flex gap-1"><button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button><button onclick="delSup('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--error)]">Hapus</button></div>` : ''}
+          <div class="pt-1.5 flex flex-wrap gap-1.5">
+            <button onclick="openWaSup('${s.supplier_id}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:#1f9d55">Chat WA</button>
+            ${state.profile.role==='owner' ? `<button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button><button onclick="delSup('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--error)]">Hapus</button>` : ''}
+          </div>
         </div>`).join('');
     }
 
@@ -662,8 +759,11 @@
           <td class="py-2 px-2 text-right font-mono">${rp(p.total_biaya)}</td>
           <td class="py-2 px-2 font-mono text-[var(--muted)]">${p.tanggal_terima || '—'}</td>
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
-          <td class="py-2 pl-2 text-right">${p.status==='Menunggu' && ['owner','kitchen'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : '—'}</td>
-        </tr>`).join('');
+          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+            <button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>
+            ${p.status==='Menunggu' && ['owner','kitchen'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
+          </td>
+        </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada Purchase Order.</td></tr>`;
     }
 
     function renderPlg() {
@@ -931,7 +1031,7 @@
         if (r.error) throw r.error;
         r = await sb.from('pembelian_detail').insert({ po_detail_id, po_id, bahan_id: fd.get('bahan_id'), qty_order: qty, harga_satuan: harga, subtotal_biaya: sub });
         if (r.error) throw r.error;
-        closeModal(); toast(`PO ${po_id} berhasil dibuat`); refreshAll();
+        closeModal(); toast(`PO ${po_id} berhasil dibuat — siap dikirim via WA!`); await refreshAll(); openPoWaModal(po_id);
       } catch (err) { toast(err.message, true); }
     }
     async function terimaPo(id) {
