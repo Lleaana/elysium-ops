@@ -257,6 +257,88 @@
         </div>
       </section>
 
+      <!-- Kas & Modal Mingguan (Owner & Manager) -->
+      <section id="tab-kas" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold">Kas &amp; Modal Mingguan</h2>
+              <p class="text-xs text-[var(--muted)]">Saldo awal otomatis dibawa dari sisa saldo minggu sebelumnya — bebas salah salin antar minggu.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportKasCsv()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export CSV</button>
+              <button onclick="openKasModal('MASUK')" class="px-3 py-1.5 rounded-lg font-medium text-xs text-white" style="background:var(--success)">+ Kas Masuk (Modal)</button>
+              <button onclick="openKasModal('KELUAR')" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Kas Keluar</button>
+            </div>
+          </div>
+
+          <!-- Navigasi Periode Mingguan -->
+          <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="shiftKasWeek(-7)" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-80">&lsaquo; Minggu Lalu</button>
+              <button onclick="setKasThisWeek()" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] font-medium hover:opacity-80">Minggu Ini</button>
+              <button onclick="shiftKasWeek(7)" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-80">Minggu Depan &rsaquo;</button>
+              <input id="kas-date-picker" type="date" onchange="pickKasDate(this.value)" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--fg)]" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="kas-week-label" class="font-semibold text-[var(--fg)]">—</span>
+              <button id="kas-all-toggle" onclick="toggleKasAll()" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-80">Semua Periode</button>
+            </div>
+          </div>
+
+          <!-- 4 Kartu KPI Mingguan -->
+          <div id="kas-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+          <!-- Peringatan Belum Diganti / Jatuh Tempo -->
+          <div id="kas-alerts" class="hidden"></div>
+        </div>
+
+        <!-- Ringkasan per Kategori + Tabel Transaksi -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+            <div>
+              <h3 class="text-sm font-semibold">Pengeluaran per Kategori</h3>
+              <p class="text-xs text-[var(--muted)]">Bahan baku terpisah jelas dari Gaji Casual, Aset/CapEx, &amp; Bagi Hasil.</p>
+            </div>
+            <div id="kas-cat-bars" class="space-y-2.5 text-xs"></div>
+          </div>
+
+          <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input id="kas-search" type="search" oninput="renderKas()" placeholder="Cari barang, toko/supplier, PO, atau catatan..." class="flex-1 px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
+              <div class="flex flex-wrap gap-1.5">
+                <select id="kas-filter-tipe" onchange="state.kasTipe=this.value;renderKas();" class="px-2 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <option value="Semua">Semua Tipe</option>
+                  <option value="MASUK">Kas Masuk</option>
+                  <option value="KELUAR">Kas Keluar</option>
+                </select>
+                <select id="kas-filter-status" onchange="state.kasStatus=this.value;renderKas();" class="px-2 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <option value="Semua">Semua Status</option>
+                  <option value="Lunas">Lunas</option>
+                  <option value="Belum Diganti">Belum Diganti</option>
+                  <option value="Jatuh Tempo">Jatuh Tempo</option>
+                </select>
+              </div>
+            </div>
+            <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="sticky top-0 bg-[var(--card)]">
+                  <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+                    <th class="py-2 pr-2">Tgl / ID</th>
+                    <th class="py-2 px-2">Kategori</th>
+                    <th class="py-2 px-2">Detail &amp; Pihak</th>
+                    <th class="py-2 px-2 text-right">Nominal</th>
+                    <th class="py-2 px-2 text-center">Bayar / Status</th>
+                    <th class="py-2 pl-2 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="kas-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Pelanggan -->
       <section id="tab-pelanggan" class="tab-panel hidden space-y-4">
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
@@ -332,7 +414,12 @@
     const isConfigured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_URL.includes('GANTI_');
     let sb = null;
     let authMode = 'login';
-    const state = { profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], audit: [], profiles: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua', activeTab: 'ringkasan' };
+    const state = {
+      profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true,
+      audit: [], profiles: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
+      kasWeekStart: '', kasShowAll: false, kasTipe: 'Semua', kasStatus: 'Semua',
+      activeTab: 'ringkasan'
+    };
 
     const rp = n => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
     const num = n => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -413,6 +500,7 @@
         { id: 'ringkasan', label: 'Ringkasan', roles: ['owner','manager','purchasing'] },
         { id: 'stok', label: 'Manajemen Stok', roles: ['owner','manager','purchasing'] },
         { id: 'supplier', label: 'Supplier & PO', roles: ['owner','manager','purchasing'] },
+        { id: 'kas', label: 'Kas & Modal', roles: ['owner','manager'] },
         { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','manager'] },
         { id: 'audit', label: 'Audit Log', roles: ['owner','manager'] },
         { id: 'tim', label: pendingCnt > 0 ? `Tim & Role <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background:var(--warning)">${pendingCnt}</span>` : 'Tim & Role', roles: ['owner'] }
@@ -497,19 +585,27 @@
           state.pembelian = data || [];
         }
         if (['owner','manager'].includes(r)) {
-          const [plgRes, aRes] = await Promise.all([
+          const [plgRes, aRes, kRes] = await Promise.all([
             sb.from('pelanggan').select('*').order('total_belanja', { ascending: false }),
-            sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100)
+            sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100),
+            sb.from('kas_transaksi').select('*, suppliers(nama_supplier)').order('tanggal', { ascending: false }).order('kas_id', { ascending: false }).limit(1000)
           ]);
           state.pelanggan = plgRes.data || [];
           state.audit = aRes.data || [];
+          if (kRes.error) {
+            state.kasReady = false;
+            state.kas = [];
+          } else {
+            state.kasReady = true;
+            state.kas = kRes.data || [];
+          }
         }
         if (r === 'owner') {
           const { data } = await sb.from('profiles').select('*').order('dibuat_pada', { ascending: true });
           state.profiles = data || [];
         }
 
-        renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderPlg(); renderAudit(); renderTim();
+        renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderKas(); renderPlg(); renderAudit(); renderTim();
         renderTabs();
         applyRoleVisibility();
       } catch (err) { toast(err.message, true); }
@@ -780,10 +876,329 @@
           <td class="py-2 px-2 font-mono text-[var(--muted)]">${p.tanggal_terima || '—'}</td>
           <td class="py-2 px-2 text-center">${badge(p.status)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
-            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>` : ''}
+            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button><button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
           </td>
         </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada Purchase Order.</td></tr>`;
+    }
+
+    // -------- KAS & MODAL MINGGUAN --------
+    const KAS_KAT_MASUK = ['Modal Mingguan', 'Top-Up Darurat', 'Penyesuaian Saldo', 'Penerimaan Lainnya'];
+    const KAS_KAT_KELUAR = [
+      'Bahan Baku', 'Kemasan', 'Gas & Utilitas', 'Kebersihan & Perlengkapan',
+      'Gaji Casual & Lembur', 'MBG / Konsumsi', 'Aset & Renovasi (CapEx)',
+      'Bagi Hasil / Non-Operasional', 'Reimburse Kasir / Talangan', 'Lain-Lain / Darurat'
+    ];
+    const KAS_METODE = ['Tunai / Kas', 'Transfer', 'QRIS', 'COD', 'Uang Kasir', 'Tempo / Hutang'];
+    const KAS_STATUS = ['Lunas', 'Belum Diganti', 'Jatuh Tempo'];
+
+    function getMondayIso(dateStr) {
+      const d = new Date((dateStr || today()) + 'T00:00:00');
+      const day = d.getDay(); // 0=Min, 1=Sen
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function addDaysIso(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function fmtShortDate(iso) {
+      return new Date(iso + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function ensureKasWeek() {
+      if (!state.kasWeekStart) state.kasWeekStart = getMondayIso(today());
+    }
+    function shiftKasWeek(delta) {
+      ensureKasWeek();
+      state.kasShowAll = false;
+      state.kasWeekStart = addDaysIso(state.kasWeekStart, delta);
+      renderKas();
+    }
+    function setKasThisWeek() {
+      state.kasShowAll = false;
+      state.kasWeekStart = getMondayIso(today());
+      renderKas();
+    }
+    function pickKasDate(val) {
+      if (!val) return;
+      state.kasShowAll = false;
+      state.kasWeekStart = getMondayIso(val);
+      renderKas();
+    }
+    function toggleKasAll() {
+      state.kasShowAll = !state.kasShowAll;
+      renderKas();
+    }
+
+    function payPoToKas(poId) {
+      const p = state.pembelian.find(x => x.po_id === poId);
+      if (!p) return;
+      openKasModal('KELUAR', '', {
+        kategori: 'Bahan Baku',
+        detail: `Pembayaran ${p.po_id} (${p.suppliers?.nama_supplier || p.supplier_id})`,
+        supplier_id: p.supplier_id,
+        nominal: p.total_biaya,
+        po_id: p.po_id,
+        metode_bayar: 'Transfer'
+      });
+    }
+
+    function renderKas() {
+      const tbody = document.getElementById('kas-tbody');
+      if (!tbody || !['owner','manager'].includes(state.profile?.role)) return;
+      ensureKasWeek();
+
+      if (!state.kasReady) {
+        document.getElementById('kas-kpis').innerHTML = '';
+        document.getElementById('kas-cat-bars').innerHTML = '';
+        document.getElementById('kas-alerts').classList.add('hidden');
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-[var(--muted)]">Tabel <code>kas_transaksi</code> belum dibuat di Supabase.<br/>Jalankan file <strong><code>supabase/03_kas_modal.sql</code></strong> di SQL Editor, lalu tekan Refresh.</td></tr>`;
+        return;
+      }
+
+      const start = state.kasWeekStart;
+      const end = addDaysIso(start, 6);
+      const picker = document.getElementById('kas-date-picker');
+      if (picker) picker.value = start;
+      document.getElementById('kas-week-label').textContent = state.kasShowAll ? 'Semua Periode' : `${fmtShortDate(start)} – ${fmtShortDate(end)}`;
+      const allBtn = document.getElementById('kas-all-toggle');
+      if (allBtn) allBtn.className = state.kasShowAll ? 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-fg)] font-medium' : 'px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-80';
+
+      // Carry-over saldo otomatis dari semua transaksi SEBELUM hari Senin minggu terpilih
+      const priorRows = state.kasShowAll ? [] : state.kas.filter(k => k.tanggal < start);
+      const saldoAwal = priorRows.reduce((a, k) => a + (k.tipe === 'MASUK' ? Number(k.nominal) : -Number(k.nominal)), 0);
+
+      const periodRows = state.kasShowAll ? state.kas : state.kas.filter(k => k.tanggal >= start && k.tanggal <= end);
+      const totalMasuk = periodRows.filter(k => k.tipe === 'MASUK').reduce((a, k) => a + Number(k.nominal), 0);
+      const totalKeluar = periodRows.filter(k => k.tipe === 'KELUAR').reduce((a, k) => a + Number(k.nominal), 0);
+      const sisaSaldo = saldoAwal + totalMasuk - totalKeluar;
+
+      document.getElementById('kas-kpis').innerHTML = [
+        { l: state.kasShowAll ? 'Periode' : 'Saldo Awal (Otomatis)', v: state.kasShowAll ? 'Semua' : rp(saldoAwal), s: state.kasShowAll ? `${state.kas.length} transaksi` : 'Carry-over minggu lalu' },
+        { l: 'Total Kas Masuk', v: rp(totalMasuk), s: `${periodRows.filter(k => k.tipe==='MASUK').length} catatan modal`, col: 'var(--success)' },
+        { l: 'Total Kas Keluar', v: rp(totalKeluar), s: `${periodRows.filter(k => k.tipe==='KELUAR').length} pengeluaran`, col: 'var(--error)' },
+        { l: 'Sisa Saldo', v: rp(sisaSaldo), s: sisaSaldo < 0 ? 'Defisit! Cek top-up modal' : 'Saldo akhir periode', col: sisaSaldo < 0 ? 'var(--error)' : 'var(--fg)' }
+      ].map(k => `
+        <div class="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--card-border)]">
+          <div class="text-xs text-[var(--muted)]">${k.l}</div>
+          <div class="text-base sm:text-lg font-mono font-semibold mt-1" style="color:${k.col || 'var(--fg)'}">${k.v}</div>
+          <div class="text-[11px] text-[var(--muted)] mt-0.5">${k.s}</div>
+        </div>
+      `).join('');
+
+      // Peringatan global: Belum Diganti & Jatuh Tempo
+      const pendingKas = state.kas.filter(k => k.status_bayar !== 'Lunas');
+      const alertBox = document.getElementById('kas-alerts');
+      if (pendingKas.length) {
+        const sumPend = pendingKas.reduce((a, k) => a + Number(k.nominal), 0);
+        alertBox.classList.remove('hidden');
+        alertBox.innerHTML = `<div class="p-3 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2" style="border-color:var(--warning);background:var(--bg)">
+          <span><strong>${pendingKas.length} catatan belum lunas / belum diganti</strong> senilai <strong class="font-mono">${rp(sumPend)}</strong></span>
+          <button onclick="state.kasShowAll=true;state.kasStatus='Belum Diganti';document.getElementById('kas-filter-status').value='Belum Diganti';renderKas();" class="underline font-medium" style="color:var(--warning)">Filter Belum Diganti</button>
+        </div>`;
+      } else {
+        alertBox.classList.add('hidden');
+      }
+
+      // Ringkasan per Kategori (hanya KELUAR)
+      const catMap = {};
+      periodRows.filter(k => k.tipe === 'KELUAR').forEach(k => {
+        catMap[k.kategori] = (catMap[k.kategori] || 0) + Number(k.nominal);
+      });
+      const catEntries = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+      document.getElementById('kas-cat-bars').innerHTML = catEntries.length ? catEntries.map(([kat, val]) => {
+        const pct = totalKeluar > 0 ? (val / totalKeluar * 100) : 0;
+        const barCol = kat.includes('Aset') || kat.includes('Bagi Hasil') ? 'var(--warning)' : kat === 'Bahan Baku' ? 'var(--primary)' : 'var(--muted)';
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between gap-2">
+              <span class="truncate font-medium">${esc(kat)}</span>
+              <span class="font-mono shrink-0">${rp(val)} <span class="text-[var(--muted)]">(${pct.toFixed(0)}%)</span></span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-[var(--bg)] overflow-hidden">
+              <div class="h-full rounded-full" style="width:${pct.toFixed(1)}%;background:${barCol}"></div>
+            </div>
+          </div>
+        `;
+      }).join('') : `<p class="text-[var(--muted)] py-4 text-center">Belum ada pengeluaran di periode ini.</p>`;
+
+      // Filter tabel
+      const q = (document.getElementById('kas-search')?.value || '').trim().toLowerCase();
+      const filtered = periodRows.filter(k => {
+        if (state.kasTipe !== 'Semua' && k.tipe !== state.kasTipe) return false;
+        if (state.kasStatus !== 'Semua' && k.status_bayar !== state.kasStatus) return false;
+        if (q) {
+          const hay = `${k.kas_id} ${k.kategori} ${k.detail} ${k.pihak_terkait || ''} ${k.suppliers?.nama_supplier || ''} ${k.po_id || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const statusBadge = st => {
+        if (st === 'Lunas') return `<span class="px-1.5 py-0.5 rounded border text-[10px]" style="color:var(--success);border-color:var(--success)">Lunas</span>`;
+        if (st === 'Belum Diganti') return `<span class="px-1.5 py-0.5 rounded border text-[10px]" style="color:var(--warning);border-color:var(--warning)">Belum Diganti</span>`;
+        return `<span class="px-1.5 py-0.5 rounded border text-[10px]" style="color:var(--error);border-color:var(--error)">Jatuh Tempo</span>`;
+      };
+
+      tbody.innerHTML = filtered.map(k => {
+        const isIn = k.tipe === 'MASUK';
+        const pihak = k.suppliers?.nama_supplier || k.pihak_terkait || '—';
+        return `
+          <tr>
+            <td class="py-2 pr-2 font-mono whitespace-nowrap"><div class="font-medium">${k.kas_id}</div><div class="text-[var(--muted)]">${k.tanggal}</div></td>
+            <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--card-border)] text-[11px]">${esc(k.kategori)}</span></td>
+            <td class="py-2 px-2">
+              <div class="font-medium">${esc(k.detail)}</div>
+              <div class="text-[var(--muted)]">${esc(pihak)}${k.po_id ? ` · <span class="font-mono">${esc(k.po_id)}</span>` : ''}${k.jatuh_tempo ? ` · JTP ${k.jatuh_tempo}` : ''}</div>
+            </td>
+            <td class="py-2 px-2 text-right font-mono font-semibold whitespace-nowrap" style="color:${isIn ? 'var(--success)' : 'var(--error)'}">${isIn ? '+' : '-'}${rp(k.nominal)}</td>
+            <td class="py-2 px-2 text-center whitespace-nowrap">
+              <div class="text-[11px] text-[var(--muted)]">${esc(k.metode_bayar)}</div>
+              <div class="mt-0.5">${statusBadge(k.status_bayar)}</div>
+            </td>
+            <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+              ${k.status_bayar !== 'Lunas' ? `<button onclick="markKasLunas('${k.kas_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:var(--success)">Lunas</button>` : ''}
+              <button onclick="openKasModal('${k.tipe}','${k.kas_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>
+              ${state.profile.role === 'owner' ? `<button onclick="delKas('${k.kas_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="6" class="py-8 text-center text-[var(--muted)]">Belum ada catatan kas di periode ini.</td></tr>`;
+    }
+
+    function openKasModal(tipe = 'KELUAR', id = '', prefill = null) {
+      if (!state.kasReady) return toast('Jalankan supabase/03_kas_modal.sql dulu di Supabase', true);
+      const existing = id ? state.kas.find(x => x.kas_id === id) : null;
+      const d = existing || prefill || {};
+      const actualTipe = existing?.tipe || tipe;
+      const isIn = actualTipe === 'MASUK';
+      const kats = isIn ? KAS_KAT_MASUK : KAS_KAT_KELUAR;
+
+      openModal(
+        existing ? `Edit ${actualTipe === 'MASUK' ? 'Kas Masuk' : 'Kas Keluar'} — ${existing.kas_id}` : (isIn ? 'Catat Kas Masuk / Modal Mingguan' : 'Catat Kas Keluar'),
+        `<form onsubmit="saveKas(event,'${actualTipe}','${id}')" class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="${lbl}">Tanggal</label>
+              <input required type="date" name="tanggal" value="${d.tanggal || today()}" class="${inp}" />
+            </div>
+            <div>
+              <label class="${lbl}">Kategori ${isIn ? 'Penerimaan' : 'Pengeluaran'}</label>
+              <select name="kategori" class="${inp}">${kats.map(k => `<option value="${esc(k)}" ${d.kategori===k?'selected':''}>${esc(k)}</option>`).join('')}</select>
+            </div>
+          </div>
+          <div>
+            <label class="${lbl}">${isIn ? 'Keterangan Modal / Penerimaan' : 'Detail Barang / Keperluan'}</label>
+            <input required name="detail" value="${esc(d.detail || '')}" placeholder="${isIn ? 'mis. Modal Mingguan Transfer Owner' : 'mis. 20kg Ayam, 3 peti telur'}" class="${inp}" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="${lbl}">Nominal (Rp)</label>
+              <input required type="number" min="1" step="1" name="nominal" value="${d.nominal ?? ''}" placeholder="contoh: 350000" class="${inp} font-mono" />
+            </div>
+            <div>
+              <label class="${lbl}">Metode Bayar</label>
+              <select name="metode_bayar" class="${inp}">${KAS_METODE.map(m => `<option ${d.metode_bayar===m?'selected':''}>${m}</option>`).join('')}</select>
+            </div>
+          </div>
+          ${isIn ? '' : `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="${lbl}">Supplier Terdaftar (opsional)</label>
+              <select name="supplier_id" class="${inp}">
+                <option value="">— Non-supplier / Toko Umum —</option>
+                ${state.suppliers.map(s => `<option value="${s.supplier_id}" ${d.supplier_id===s.supplier_id?'selected':''}>${esc(s.nama_supplier)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="${lbl}">Toko / Pihak Terkait (opsional)</label>
+              <input name="pihak_terkait" value="${esc(d.pihak_terkait || '')}" placeholder="mis. Pasar / Alfamart / Shopee COD" class="${inp}" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="${lbl}">Status Bayar</label>
+              <select name="status_bayar" class="${inp}">${KAS_STATUS.map(st => `<option ${d.status_bayar===st?'selected':''}>${st}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label class="${lbl}">Jatuh Tempo (opsional)</label>
+              <input type="date" name="jatuh_tempo" value="${d.jatuh_tempo || ''}" class="${inp}" />
+            </div>
+            <div>
+              <label class="${lbl}">Link PO (opsional)</label>
+              <select name="po_id" class="${inp}">
+                <option value="">— Tanpa PO —</option>
+                ${state.pembelian.slice(0, 40).map(p => `<option value="${p.po_id}" ${d.po_id===p.po_id?'selected':''}>${p.po_id} (${rp(p.total_biaya)})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          `}
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+            <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button>
+          </div>
+        </form>`,
+        !isIn
+      );
+    }
+
+    async function saveKas(e, tipe, id) {
+      e.preventDefault();
+      try {
+        const fd = new FormData(e.target);
+        const payload = {
+          tanggal: fd.get('tanggal'),
+          tipe,
+          kategori: fd.get('kategori'),
+          detail: fd.get('detail').trim(),
+          nominal: Number(fd.get('nominal')),
+          metode_bayar: fd.get('metode_bayar'),
+          status_bayar: tipe === 'MASUK' ? 'Lunas' : (fd.get('status_bayar') || 'Lunas'),
+          supplier_id: tipe === 'MASUK' ? null : (fd.get('supplier_id') || null),
+          pihak_terkait: tipe === 'MASUK' ? null : (fd.get('pihak_terkait')?.trim() || null),
+          jatuh_tempo: tipe === 'MASUK' ? null : (fd.get('jatuh_tempo') || null),
+          po_id: tipe === 'MASUK' ? null : (fd.get('po_id') || null)
+        };
+        if (!id) payload.kas_id = await nextId('kas_transaksi', 'kas_id', 'KAS', 5);
+        const { error } = id
+          ? await sb.from('kas_transaksi').update(payload).eq('kas_id', id)
+          : await sb.from('kas_transaksi').insert(payload);
+        if (error) throw error;
+        state.kasWeekStart = getMondayIso(payload.tanggal);
+        closeModal();
+        toast(id ? 'Catatan kas diperbarui' : 'Catatan kas tersimpan & masuk Audit Log');
+        await refreshAll();
+        switchTab('kas');
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function markKasLunas(id) {
+      const { error } = await sb.from('kas_transaksi').update({ status_bayar: 'Lunas' }).eq('kas_id', id);
+      if (error) return toast(error.message, true);
+      toast(`${id} ditandai Lunas`); refreshAll();
+    }
+
+    async function delKas(id) {
+      if (!confirm(`Hapus catatan kas ${id}?`)) return;
+      const { error } = await sb.from('kas_transaksi').delete().eq('kas_id', id);
+      if (error) return toast(error.message, true);
+      toast(`${id} dihapus`); refreshAll();
+    }
+
+    function exportKasCsv() {
+      const start = state.kasWeekStart;
+      const end = addDaysIso(start, 6);
+      const rows = state.kasShowAll ? state.kas : state.kas.filter(k => k.tanggal >= start && k.tanggal <= end);
+      if (!rows.length) return toast('Tidak ada data kas untuk diexport', true);
+      const cols = ['kas_id','tanggal','tipe','kategori','detail','nama_supplier','pihak_terkait','nominal','metode_bayar','status_bayar','jatuh_tempo','po_id'];
+      const mapped = rows.map(k => ({ ...k, nama_supplier: k.suppliers?.nama_supplier || '' }));
+      const csv = [cols.join(','), ...mapped.map(r => cols.map(c => `"${String(r[c] ?? '').replaceAll('"','""')}"`).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `elysium_kas_${state.kasShowAll ? 'semua' : start + '_' + end}.csv`;
+      a.click();
     }
 
     function renderPlg() {
