@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Elysium Coffee and Space — Web Operasional</title>
+  <link rel="icon" type="image/jpeg" href="./logo.jpg" />
+  <link rel="apple-touch-icon" href="./logo.jpg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
@@ -52,7 +54,7 @@
   <div id="setup-screen" class="hidden min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold">E</div>
+        <img src="./logo.jpg" alt="Elysium Coffee and Space" class="w-12 h-12 rounded-xl object-contain bg-black p-1 border border-[var(--border)] shrink-0" />
         <div>
           <h1 class="text-lg font-semibold">Elysium Coffee and Space</h1>
           <p class="text-xs text-[var(--muted)]">Konfigurasi Supabase belum diisi</p>
@@ -74,7 +76,7 @@
   <div id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-5 shadow-sm">
       <div class="text-center space-y-1">
-        <div class="w-11 h-11 mx-auto rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold text-lg">E</div>
+        <img src="./logo.jpg" alt="Elysium Coffee and Space" class="w-24 h-24 mx-auto rounded-2xl object-contain bg-black p-1.5 border border-[var(--border)] shadow-sm mb-2" />
         <h1 class="text-lg font-semibold">Elysium Coffee and Space</h1>
         <p class="text-xs text-[var(--muted)]">Stok · Supplier · PO · Pelanggan · Audit Log</p>
       </div>
@@ -130,7 +132,7 @@
     <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)]">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold text-sm shrink-0">E</div>
+          <img src="./logo.jpg" alt="Elysium" class="w-10 h-10 rounded-lg object-contain bg-black p-0.5 border border-[var(--border)] shrink-0" />
           <div class="min-w-0">
             <h1 class="text-sm sm:text-base font-semibold truncate">Elysium Coffee and Space</h1>
             <p class="text-xs text-[var(--muted)] truncate" id="user-badge">—</p>
@@ -1585,7 +1587,9 @@
       w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/><title>${esc(title)}</title>
         <style>
           body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1e1916;margin:28px;font-size:12px;line-height:1.45;}
-          .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #6f4226;padding-bottom:12px;margin-bottom:18px;}
+          .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #6f4226;padding-bottom:12px;margin-bottom:18px;gap:14px;}
+          .hdr-brand{display:flex;align-items:center;gap:12px;}
+          .hdr-logo{width:56px;height:56px;border-radius:10px;background:#000;object-fit:contain;padding:3px;}
           h1{margin:0;font-size:18px;color:#6f4226;}
           h2{margin:16px 0 8px;font-size:13px;}
           table{width:100%;border-collapse:collapse;margin-top:8px;}
@@ -1616,7 +1620,10 @@
         const p = hdrRes.data, s = p.suppliers || {}, items = itRes.data || [];
         const html = `
           <div class="hdr">
-            <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Dokumen Resmi Purchase Order (PO)</div></div>
+            <div class="hdr-brand">
+              <img src="${window.location.origin}/logo.jpg" alt="Elysium" class="hdr-logo" />
+              <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Dokumen Resmi Purchase Order (PO)</div></div>
+            </div>
             <div class="r"><strong>${esc(p.po_id)}</strong><br/>Tanggal: ${esc(p.tanggal_order)}<br/>Status: <strong>${esc(p.status)}</strong></div>
           </div>
           <p><strong>Kepada Supplier:</strong> ${esc(s.nama_supplier || p.supplier_id)} ${s.kota ? '(' + esc(s.kota) + ')' : ''}<br/>
@@ -1649,7 +1656,10 @@
 
       const html = `
         <div class="hdr">
-          <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Laporan Kas &amp; Modal Mingguan</div></div>
+          <div class="hdr-brand">
+            <img src="${window.location.origin}/logo.jpg" alt="Elysium" class="hdr-logo" />
+            <div><h1>ELYSIUM COFFEE AND SPACE</h1><div>Laporan Kas &amp; Modal Mingguan</div></div>
+          </div>
           <div class="r"><strong>Periode:</strong> ${esc(label)}<br/>Dicetak: ${today()}</div>
         </div>
         <div class="kpis">
