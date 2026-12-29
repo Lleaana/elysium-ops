@@ -181,11 +181,36 @@
           </div>
         </div>
 
-        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
-          <h2 class="text-sm font-semibold">Riwayat Pergerakan Stok (100 terbaru)</h2>
-          <div class="overflow-x-auto max-h-80 overflow-y-auto">
+        <div id="mov-section" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold">Riwayat Mutasi &amp; Histori Stok</h2>
+              <p class="text-xs text-[var(--muted)]">Menampilkan stok sebelum, jumlah bertambah/berkurang, stok sesudah, dan siapa yang mencatat (300 log terbaru).</p>
+            </div>
+            <button onclick="exportMovCsv()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium shrink-0">Export Histori CSV</button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <select id="mov-bahan-filter" onchange="state.movBahan=this.value;renderMov();" class="sm:w-72 px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)]"></select>
+            <div id="mov-type-filters" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div id="mov-summary" class="grid grid-cols-3 gap-2 sm:gap-3 text-xs"></div>
+
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
             <table class="w-full text-xs text-left border-collapse">
-              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Log/Tgl</th><th class="py-2 px-2">Bahan</th><th class="py-2 px-2">Jenis</th><th class="py-2 px-2 text-right">Qty</th><th class="py-2 pl-2">Keterangan</th></tr></thead>
+              <thead class="sticky top-0 bg-[var(--card)]">
+                <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+                  <th class="py-2 pr-2">Log / Waktu</th>
+                  <th class="py-2 px-2">Bahan</th>
+                  <th class="py-2 px-2">Jenis</th>
+                  <th class="py-2 px-2 text-right">Sebelum</th>
+                  <th class="py-2 px-2 text-right">Perubahan</th>
+                  <th class="py-2 px-2 text-right">Sesudah</th>
+                  <th class="py-2 px-2">Dicatat Oleh</th>
+                  <th class="py-2 pl-2">Keterangan</th>
+                </tr>
+              </thead>
               <tbody id="mov-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
             </table>
           </div>
@@ -297,7 +322,7 @@
     const isConfigured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_URL.includes('GANTI_');
     let sb = null;
     let authMode = 'login';
-    const state = { profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], audit: [], profiles: [], stokFilter: 'Semua', activeTab: 'ringkasan' };
+    const state = { profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], audit: [], profiles: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua', activeTab: 'ringkasan' };
 
     const rp = n => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
     const num = n => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -442,7 +467,7 @@
       try {
         const [bRes, mRes, sRes] = await Promise.all([
           sb.from('v_stok_akhir').select('*').order('bahan_id'),
-          sb.from('pergerakan_stok').select('*, bahan_baku(nama_bahan)').order('tanggal', { ascending: false }).order('log_id', { ascending: false }).limit(100),
+          sb.from('pergerakan_stok').select('*, bahan_baku(nama_bahan)').order('tanggal', { ascending: false }).order('log_id', { ascending: false }).limit(300),
           sb.from('suppliers').select('*').order('supplier_id')
         ]);
         state.bahan = bRes.data || [];
@@ -501,22 +526,122 @@
           <td class="py-2 px-2 text-right font-mono">${rp(b.nilai_stok_akhir)}</td>
           <td class="py-2 px-2 text-center">${badge(b.status_stok)}</td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
-            ${['owner','kitchen'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Mutasi</button>` : ''}
-            ${state.profile.role==='owner' ? `<button onclick="openBahanModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>` : ''}
+            <button onclick="showBahanHistory('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Histori</button>
+            ${['owner','kitchen'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Mutasi</button>` : ''}
+            ${state.profile.role==='owner' ? `<button onclick="openBahanModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Edit</button>` : ''}
           </td>
         </tr>`).join('');
     }
     document.getElementById('stok-search').addEventListener('input', renderStok);
 
+    function getMovUserLabel(uid) {
+      if (!uid) return 'Data Awal / Sistem';
+      if (state.profile && uid === state.profile.id) {
+        return `${state.profile.nama_lengkap || state.profile.email} (${state.profile.role})`;
+      }
+      const p = state.profiles.find(x => x.id === uid);
+      if (p) return `${p.nama_lengkap || p.email} (${p.role})`;
+      return 'Staf';
+    }
+
+    function computeMovWithBalance() {
+      const running = {};
+      state.bahan.forEach(b => { running[b.bahan_id] = Number(b.stok_akhir || 0); });
+      return state.pergerakan.map(m => {
+        const delta = Number(m.qty_perubahan || 0);
+        const hasBal = Object.prototype.hasOwnProperty.call(running, m.bahan_id);
+        const sesudah = hasBal ? Number(running[m.bahan_id].toFixed(1)) : null;
+        const sebelum = hasBal ? Number((running[m.bahan_id] - delta).toFixed(1)) : null;
+        if (hasBal) running[m.bahan_id] = sebelum;
+        return {
+          ...m,
+          delta,
+          stok_sebelum: sebelum,
+          stok_sesudah: sesudah,
+          pencatat: getMovUserLabel(m.dicatat_oleh)
+        };
+      });
+    }
+
+    function getFilteredMov() {
+      return computeMovWithBalance().filter(m => {
+        const matchBahan = state.movBahan === 'ALL' || m.bahan_id === state.movBahan;
+        const matchType =
+          state.movType === 'Semua' ||
+          (state.movType === 'Masuk' && m.delta > 0 && !m.jenis_pergerakan.includes('Opname')) ||
+          (state.movType === 'Keluar' && m.delta < 0 && !m.jenis_pergerakan.includes('Opname')) ||
+          (state.movType === 'Opname' && m.jenis_pergerakan.includes('Opname'));
+        return matchBahan && matchType;
+      });
+    }
+
+    function showBahanHistory(bahanId) {
+      state.movBahan = bahanId;
+      state.movType = 'Semua';
+      renderMov();
+      const el = document.getElementById('mov-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function renderMov() {
-      document.getElementById('mov-tbody').innerHTML = state.pergerakan.map(m => `
-        <tr>
-          <td class="py-2 pr-2 font-mono"><div>${m.log_id}</div><div class="text-[var(--muted)]">${m.tanggal}</div></td>
-          <td class="py-2 px-2 font-medium">${esc(m.bahan_baku?.nama_bahan || m.bahan_id)}</td>
-          <td class="py-2 px-2 text-[var(--muted)]">${esc(m.jenis_pergerakan)}</td>
-          <td class="py-2 px-2 text-right font-mono" style="color:${m.qty_perubahan>=0?'var(--success)':'var(--error)'}">${m.qty_perubahan>=0?'+':''}${num(m.qty_perubahan)} ${esc(m.satuan)}</td>
-          <td class="py-2 pl-2 text-[var(--muted)]">${esc(m.keterangan||'—')}</td>
-        </tr>`).join('');
+      const sel = document.getElementById('mov-bahan-filter');
+      if (sel) {
+        sel.innerHTML = `<option value="ALL">Semua Bahan Baku</option>` +
+          state.bahan.map(b => `<option value="${b.bahan_id}" ${state.movBahan===b.bahan_id?'selected':''}>${b.bahan_id} — ${esc(b.nama_bahan)}</option>`).join('');
+      }
+      document.getElementById('mov-type-filters').innerHTML = ['Semua','Masuk','Keluar','Opname'].map(t =>
+        `<button onclick="state.movType='${t}';renderMov();" class="px-2.5 py-1 rounded-full text-xs border ${state.movType===t?'bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]':'bg-[var(--bg)] text-[var(--muted)] border-[var(--border)]'}">${t}</button>`
+      ).join('');
+
+      const rows = getFilteredMov();
+      const totalMasuk = rows.filter(m => m.delta > 0).reduce((a, m) => a + m.delta, 0);
+      const totalKeluar = rows.filter(m => m.delta < 0).reduce((a, m) => a + Math.abs(m.delta), 0);
+      const net = totalMasuk - totalKeluar;
+      const sat = state.movBahan !== 'ALL' ? (state.bahan.find(b => b.bahan_id === state.movBahan)?.satuan || '') : '';
+      const unitTxt = sat ? ' ' + esc(sat) : ' (campuran)';
+
+      document.getElementById('mov-summary').innerHTML = `
+        <div class="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]">
+          <div class="text-[11px] text-[var(--muted)]">Total Bertambah</div>
+          <div class="font-mono font-semibold text-sm mt-0.5" style="color:var(--success)">+${num(totalMasuk)}${unitTxt}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]">
+          <div class="text-[11px] text-[var(--muted)]">Total Berkurang</div>
+          <div class="font-mono font-semibold text-sm mt-0.5" style="color:var(--error)">-${num(totalKeluar)}${unitTxt}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]">
+          <div class="text-[11px] text-[var(--muted)]">Selisih Bersih (${rows.length} log)</div>
+          <div class="font-mono font-semibold text-sm mt-0.5">${net>=0?'+':''}${num(net)}${unitTxt}</div>
+        </div>
+      `;
+
+      document.getElementById('mov-tbody').innerHTML = rows.map(m => {
+        const jam = m.dibuat_pada ? new Date(m.dibuat_pada).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
+        return `
+          <tr>
+            <td class="py-2 pr-2 font-mono whitespace-nowrap"><div class="font-medium">${m.log_id}</div><div class="text-[var(--muted)]">${m.tanggal}${jam ? ' · ' + jam : ''}</div></td>
+            <td class="py-2 px-2 font-medium">${esc(m.bahan_baku?.nama_bahan || m.bahan_id)}</td>
+            <td class="py-2 px-2 text-[var(--muted)] whitespace-nowrap">${esc(m.jenis_pergerakan)}</td>
+            <td class="py-2 px-2 text-right font-mono text-[var(--muted)] whitespace-nowrap">${m.stok_sebelum !== null ? num(m.stok_sebelum) : '—'}</td>
+            <td class="py-2 px-2 text-right font-mono font-semibold whitespace-nowrap" style="color:${m.delta>=0?'var(--success)':'var(--error)'}">${m.delta>=0?'+':''}${num(m.delta)} ${esc(m.satuan)}</td>
+            <td class="py-2 px-2 text-right font-mono font-medium whitespace-nowrap">${m.stok_sesudah !== null ? num(m.stok_sesudah) : '—'}</td>
+            <td class="py-2 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded bg-[var(--bg)] border border-[var(--card-border)] text-[11px]">${esc(m.pencatat)}</span></td>
+            <td class="py-2 pl-2 text-[var(--muted)]">${esc(m.keterangan||'—')}</td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="8" class="py-6 text-center text-[var(--muted)]">Belum ada riwayat mutasi untuk filter ini.</td></tr>`;
+    }
+
+    function exportMovCsv() {
+      const rows = getFilteredMov();
+      if (!rows.length) return toast('Tidak ada histori untuk diexport', true);
+      const cols = ['log_id','tanggal','bahan_id','nama_bahan','jenis_pergerakan','stok_sebelum','delta','stok_sesudah','satuan','pencatat','keterangan'];
+      const mapped = rows.map(m => ({ ...m, nama_bahan: m.bahan_baku?.nama_bahan || m.bahan_id }));
+      const csv = [cols.join(','), ...mapped.map(r => cols.map(c => `"${String(r[c] ?? '').replaceAll('"','""')}"`).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `elysium_histori_mutasi_${today()}.csv`;
+      a.click();
     }
 
     function renderSup() {
