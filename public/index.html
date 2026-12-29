@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elysium Coffee and Space — Web Operasional</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <style>
+    :root {
+      --bg: #f7f5f0;
+      --card: #ffffff;
+      --card-border: #ece8df;
+      --border: #ddd7cb;
+      --fg: #1e1916;
+      --muted: #6c635a;
+      --primary: #6f4226;
+      --primary-fg: #ffffff;
+      --secondary: #ede7dd;
+      --success: #1d7a4d;
+      --warning: #b36a0d;
+      --error: #b6362c;
+    }
+    html.dark {
+      --bg: #14110f;
+      --card: #1d1916;
+      --card-border: #2a2420;
+      --border: #362f29;
+      --fg: #f4eee6;
+      --muted: #a89c90;
+      --primary: #d19a66;
+      --primary-fg: #1b130e;
+      --secondary: #2b231d;
+      --success: #46b57c;
+      --warning: #e0a040;
+      --error: #e06c60;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  </style>
+  <script>
+    if (localStorage.getItem('elysium-theme') === 'dark' || (!localStorage.getItem('elysium-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
+</head>
+<body class="bg-[var(--bg)] text-[var(--fg)] antialiased m-0 min-h-screen">
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-lg shadow-lg text-xs sm:text-sm font-medium"></div>
+
+  <!-- Setup Warning (jika config.js belum diisi) -->
+  <div id="setup-screen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold">E</div>
+        <div>
+          <h1 class="text-lg font-semibold">Elysium Coffee and Space</h1>
+          <p class="text-xs text-[var(--muted)]">Konfigurasi Supabase belum diisi</p>
+        </div>
+      </div>
+      <div class="text-xs sm:text-sm space-y-2 text-[var(--muted)]">
+        <p>Untuk mengaktifkan login karyawan, audit log, dan akses online dari mana saja:</p>
+        <ol class="list-decimal pl-5 space-y-1 text-[var(--fg)]">
+          <li>Buat project baru di <strong>supabase.com</strong>.</li>
+          <li>Jalankan <code>supabase/01_schema_rls_audit.sql</code> lalu <code>supabase/02_seed_data.sql</code> di SQL Editor.</li>
+          <li>Salin <strong>Project URL</strong> &amp; <strong>anon public key</strong> ke file <code>public/config.js</code>.</li>
+          <li>Deploy folder <code>web-deploy</code> ke <strong>Vercel</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-5 shadow-sm">
+      <div class="text-center space-y-1">
+        <div class="w-11 h-11 mx-auto rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold text-lg">E</div>
+        <h1 class="text-lg font-semibold">Elysium Coffee and Space</h1>
+        <p class="text-xs text-[var(--muted)]">Stok · Supplier · PO · Pelanggan · Audit Log</p>
+      </div>
+
+      <div class="flex rounded-lg p-1 bg-[var(--bg)] border border-[var(--border)] text-xs font-medium">
+        <button id="auth-mode-login" onclick="setAuthMode('login')" class="flex-1 py-1.5 rounded-md bg-[var(--card)] shadow-sm">Masuk</button>
+        <button id="auth-mode-signup" onclick="setAuthMode('signup')" class="flex-1 py-1.5 rounded-md text-[var(--muted)]">Daftar Akun</button>
+      </div>
+
+      <form id="auth-form" onsubmit="submitAuth(event)" class="space-y-3 text-xs sm:text-sm">
+        <div id="signup-name-wrap" class="hidden">
+          <label class="block text-xs text-[var(--muted)] mb-1">Nama Lengkap</label>
+          <input name="nama_lengkap" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="mis. Budi Santoso" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted)] mb-1">Email</label>
+          <input required type="email" name="email" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="email@elysium.id" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted)] mb-1">Password</label>
+          <input required type="password" minlength="6" name="password" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" placeholder="Minimal 6 karakter" />
+        </div>
+        <button id="auth-submit-btn" type="submit" class="w-full py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium hover:opacity-90">Masuk</button>
+      </form>
+      <p class="text-[11px] text-center text-[var(--muted)]">
+        Akun pertama otomatis menjadi <strong>Owner</strong>. Akun karyawan berikutnya berstatus <em>Menunggu Persetujuan</em> sampai diaktifkan oleh Owner.
+      </p>
+    </div>
+  </div>
+
+  <!-- Pending Approval Screen -->
+  <div id="pending-screen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center space-y-3">
+      <div class="w-10 h-10 mx-auto rounded-full bg-[var(--secondary)] text-[var(--warning)] flex items-center justify-center font-bold">!</div>
+      <h2 class="text-base font-semibold">Akun Menunggu Persetujuan</h2>
+      <p id="pending-msg" class="text-xs text-[var(--muted)]">Akun kamu sudah terdaftar, tapi belum diaktifkan oleh Owner. Minta Owner membuka tab <strong>Tim &amp; Role</strong> untuk memilih peranmu.</p>
+      <button onclick="logout()" class="px-4 py-2 rounded-lg border border-[var(--border)] text-xs font-medium hover:bg-[var(--secondary)]">Keluar</button>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app-screen" class="hidden">
+    <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-bold text-sm shrink-0">E</div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-semibold truncate">Elysium Coffee and Space</h1>
+            <p class="text-xs text-[var(--muted)] truncate" id="user-badge">—</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="refreshAll()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs hover:opacity-80">Refresh</button>
+          <button id="theme-toggle" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs hover:opacity-80">Tema</button>
+          <button onclick="logout()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs text-[var(--error)] hover:opacity-80">Keluar</button>
+        </div>
+      </div>
+      <div id="nav-tabs" class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto whitespace-nowrap border-t border-[var(--card-border)]"></div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <!-- Ringkasan -->
+      <section id="tab-ringkasan" class="tab-panel space-y-4">
+        <div id="sum-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="text-sm font-semibold">Bahan Perlu Reorder</h2>
+            <div id="sum-lowstock" class="space-y-2"></div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="text-sm font-semibold">Mutasi Stok Terbaru</h2>
+            <div id="sum-mov" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Manajemen Stok -->
+      <section id="tab-stok" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold">Saldo Bahan Baku &amp; Kemasan</h2>
+              <p class="text-xs text-[var(--muted)]">Live dari database cloud — perubahan langsung terlihat di perangkat Owner.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportCsv('stok')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export CSV</button>
+              <button data-role="owner,kitchen" onclick="openMovModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium">+ Catat Mutasi</button>
+              <button data-role="owner" onclick="openBahanModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Bahan</button>
+            </div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="stok-search" type="search" placeholder="Cari bahan atau supplier..." class="flex-1 px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
+            <div id="stok-filters" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+                  <th class="py-2 pr-2">Bahan</th><th class="py-2 px-2">Supplier</th><th class="py-2 px-2 text-right">Stok Akhir</th><th class="py-2 px-2 text-right">Min</th><th class="py-2 px-2 text-right">Nilai</th><th class="py-2 px-2 text-center">Status</th><th class="py-2 pl-2 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="stok-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+          <h2 class="text-sm font-semibold">Riwayat Pergerakan Stok (100 terbaru)</h2>
+          <div class="overflow-x-auto max-h-80 overflow-y-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Log/Tgl</th><th class="py-2 px-2">Bahan</th><th class="py-2 px-2">Jenis</th><th class="py-2 px-2 text-right">Qty</th><th class="py-2 pl-2">Keterangan</th></tr></thead>
+              <tbody id="mov-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Supplier & PO -->
+      <section id="tab-supplier" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-semibold">Data Supplier</h2>
+            <div class="flex gap-2">
+              <button onclick="exportCsv('suppliers')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
+              <button data-role="owner" onclick="openSupModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Supplier</button>
+            </div>
+          </div>
+          <div id="sup-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-semibold">Purchase Order (PO)</h2>
+            <div class="flex gap-2">
+              <button onclick="exportCsv('pembelian')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
+              <button data-role="owner" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">PO/Tgl</th><th class="py-2 px-2">Supplier</th><th class="py-2 px-2 text-right">Total</th><th class="py-2 px-2">Terima</th><th class="py-2 px-2 text-center">Status</th><th class="py-2 pl-2 text-right">Aksi</th></tr></thead>
+              <tbody id="po-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pelanggan -->
+      <section id="tab-pelanggan" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold">Data Pelanggan &amp; Poin</h2>
+              <p class="text-xs text-[var(--muted)]">1 poin / Rp 10.000 belanja · segmen naik otomatis di server.</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="exportCsv('pelanggan')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
+              <button data-role="owner,cashier" onclick="openPlgModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Pelanggan</button>
+            </div>
+          </div>
+          <input id="plg-search" type="search" placeholder="Cari nama, no HP, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Nama</th><th class="py-2 px-2">Kontak</th><th class="py-2 px-2 text-center">Segmen</th><th class="py-2 px-2 text-right">Kunjungan</th><th class="py-2 px-2 text-right">Belanja</th><th class="py-2 px-2 text-right">Poin</th><th class="py-2 pl-2 text-right">Aksi</th></tr></thead>
+              <tbody id="plg-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Audit Log (Owner only) -->
+      <section id="tab-audit" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold">Audit Log Aktivitas Karyawan</h2>
+            <p class="text-xs text-[var(--muted)]">Tercatat otomatis oleh trigger PostgreSQL (tidak bisa diedit atau dihapus karyawan).</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Waktu</th><th class="py-2 px-2">User / Role</th><th class="py-2 px-2">Tabel</th><th class="py-2 px-2">Aksi</th><th class="py-2 px-2">ID</th><th class="py-2 pl-2">Ringkasan</th></tr></thead>
+              <tbody id="audit-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tim & Role (Owner only) -->
+      <section id="tab-tim" class="tab-panel hidden space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
+            <p class="text-xs text-[var(--muted)]">
+              <strong>Owner</strong>: akses penuh + Audit Log · <strong>Kitchen</strong>: stok, mutasi &amp; terima PO · <strong>Cashier</strong>: pelanggan &amp; poin.
+            </p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Nama</th><th class="py-2 px-2">Email</th><th class="py-2 px-2">Role</th><th class="py-2 px-2 text-center">Aktif</th><th class="py-2 pl-2 text-right">Simpan</th></tr></thead>
+              <tbody id="tim-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="fixed inset-0 z-40 hidden bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
+        <h3 id="modal-title" class="text-sm font-semibold"></h3>
+        <button onclick="closeModal()" class="text-lg leading-none px-1 text-[var(--muted)]">&times;</button>
+      </div>
+      <div id="modal-body" class="p-5 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    const cfg = window.ELYSIUM_CONFIG || {};
+    const isConfigured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_URL.includes('GANTI_');
+    let sb = null;
+    let authMode = 'login';
+    const state = { profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], audit: [], profiles: [], stokFilter: 'Semua', activeTab: 'ringkasan' };
+
+    const rp = n => 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+    const num = n => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+    const today = () => new Date().toISOString().slice(0, 10);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    const inp = 'w-full px-3 py-1.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]';
+    const lbl = 'block text-xs font-medium text-[var(--muted)] mb-1';
+    const hint = 'block text-[11px] text-[var(--muted)] mt-1 opacity-80';
+
+    let toastT;
+    function toast(msg, err = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = err ? 'var(--error)' : 'var(--fg)';
+      el.style.color = err ? '#fff' : 'var(--bg)';
+      el.classList.remove('hidden');
+      clearTimeout(toastT);
+      toastT = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function showScreen(id) {
+      ['setup-screen', 'auth-screen', 'pending-screen', 'app-screen'].forEach(s =>
+        document.getElementById(s).classList.toggle('hidden', s !== id)
+      );
+    }
+
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('elysium-theme', dark ? 'dark' : 'light');
+    });
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById('signup-name-wrap').classList.toggle('hidden', mode !== 'signup');
+      document.getElementById('auth-submit-btn').textContent = mode === 'signup' ? 'Daftar Akun' : 'Masuk';
+      document.getElementById('auth-mode-login').className = mode === 'login' ? 'flex-1 py-1.5 rounded-md bg-[var(--card)] shadow-sm' : 'flex-1 py-1.5 rounded-md text-[var(--muted)]';
+      document.getElementById('auth-mode-signup').className = mode === 'signup' ? 'flex-1 py-1.5 rounded-md bg-[var(--card)] shadow-sm' : 'flex-1 py-1.5 rounded-md text-[var(--muted)]';
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const email = fd.get('email').trim();
+      const password = fd.get('password');
+      try {
+        if (authMode === 'signup') {
+          const nama = fd.get('nama_lengkap').trim();
+          const { error } = await sb.auth.signUp({ email, password, options: { data: { nama_lengkap: nama } } });
+          if (error) throw error;
+          toast('Akun berhasil dibuat! Cek email konfirmasi (jika aktif) lalu masuk.');
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+        }
+        await bootSession();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function logout() {
+      if (sb) await sb.auth.signOut();
+      state.profile = null;
+      showScreen('auth-screen');
+    }
+
+    function applyRoleVisibility() {
+      const r = state.profile?.role;
+      document.querySelectorAll('[data-role]').forEach(el => {
+        const allow = el.dataset.role.split(',');
+        el.classList.toggle('hidden', !allow.includes(r));
+      });
+    }
+
+    function renderTabs() {
+      const r = state.profile.role;
+      const defs = [
+        { id: 'ringkasan', label: 'Ringkasan', roles: ['owner','kitchen','cashier'] },
+        { id: 'stok', label: 'Manajemen Stok', roles: ['owner','kitchen','cashier'] },
+        { id: 'supplier', label: 'Supplier & PO', roles: ['owner','kitchen'] },
+        { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','cashier'] },
+        { id: 'audit', label: 'Audit Log', roles: ['owner'] },
+        { id: 'tim', label: 'Tim & Role', roles: ['owner'] }
+      ].filter(t => t.roles.includes(r));
+
+      document.getElementById('nav-tabs').innerHTML = defs.map(t => `
+        <button onclick="switchTab('${t.id}')" data-tab="${t.id}" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition-colors">${t.label}</button>
+      `).join('');
+      if (!defs.find(t => t.id === state.activeTab)) state.activeTab = defs[0].id;
+      switchTab(state.activeTab);
+    }
+
+    function switchTab(id) {
+      state.activeTab = id;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const act = b.dataset.tab === id;
+        b.classList.toggle('border-[var(--primary)]', act);
+        b.classList.toggle('text-[var(--fg)]', act);
+        b.classList.toggle('border-transparent', !act);
+        b.classList.toggle('text-[var(--muted)]', !act);
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + id));
+    }
+
+    function openModal(title, html) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+
+    function badge(val) {
+      const m = { Kritis:'var(--error)', Menipis:'var(--warning)', Aman:'var(--success)', Menunggu:'var(--warning)', Diterima:'var(--success)', VIP:'var(--primary)', Gold:'var(--warning)', INSERT:'var(--success)', UPDATE:'var(--warning)', DELETE:'var(--error)' };
+      const c = m[val] || 'var(--muted)';
+      return `<span class="px-1.5 py-0.5 rounded border text-[11px] font-medium" style="color:${c};border-color:${c}">${esc(val)}</span>`;
+    }
+
+    async function bootSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) { showScreen('auth-screen'); return; }
+      const { data: prof, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+      if (error) {
+        document.getElementById('pending-msg').textContent = 'Gagal membaca profil dari Supabase: ' + error.message;
+        showScreen('pending-screen');
+        return;
+      }
+      if (!prof || !prof.aktif || prof.role === 'pending') {
+        document.getElementById('pending-msg').textContent = prof && !prof.aktif
+          ? 'Akun kamu sedang dinonaktifkan oleh Owner.'
+          : 'Akun kamu sudah terdaftar, menunggu Owner menetapkan peran di tab Tim & Role.';
+        showScreen('pending-screen');
+        return;
+      }
+      state.profile = prof;
+      document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role.toUpperCase()}`;
+      showScreen('app-screen');
+      renderTabs();
+      applyRoleVisibility();
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      const r = state.profile.role;
+      try {
+        const [bRes, mRes, sRes] = await Promise.all([
+          sb.from('v_stok_akhir').select('*').order('bahan_id'),
+          sb.from('pergerakan_stok').select('*, bahan_baku(nama_bahan)').order('tanggal', { ascending: false }).order('log_id', { ascending: false }).limit(100),
+          sb.from('suppliers').select('*').order('supplier_id')
+        ]);
+        state.bahan = bRes.data || [];
+        state.pergerakan = mRes.data || [];
+        state.suppliers = sRes.data || [];
+
+        if (r === 'owner' || r === 'kitchen') {
+          const { data } = await sb.from('pembelian').select('*, suppliers(nama_supplier)').order('tanggal_order', { ascending: false }).order('po_id', { ascending: false }).limit(100);
+          state.pembelian = data || [];
+        }
+        if (r === 'owner' || r === 'cashier') {
+          const { data } = await sb.from('pelanggan').select('*').order('total_belanja', { ascending: false });
+          state.pelanggan = data || [];
+        }
+        if (r === 'owner') {
+          const [aRes, pRes] = await Promise.all([
+            sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100),
+            sb.from('profiles').select('*').order('dibuat_pada', { ascending: true })
+          ]);
+          state.audit = aRes.data || [];
+          state.profiles = pRes.data || [];
+        }
+
+        renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderPlg(); renderAudit(); renderTim();
+        applyRoleVisibility();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function renderSummary() {
+      const nilai = state.bahan.reduce((a, b) => a + Number(b.nilai_stok_akhir || 0), 0);
+      const low = state.bahan.filter(b => b.status_stok !== 'Aman');
+      const poWait = state.pembelian.filter(p => p.status === 'Menunggu').length;
+      const kpis = [
+        { l: 'Nilai Stok', v: rp(nilai), s: `${state.bahan.length} bahan aktif` },
+        { l: 'Perlu Reorder', v: `${low.length} item`, s: `${low.filter(x => x.status_stok==='Kritis').length} Kritis` },
+        { l: 'Supplier / PO', v: `${state.suppliers.length} sup`, s: `${poWait} PO menunggu` },
+        { l: 'Pelanggan', v: state.profile.role === 'kitchen' ? '—' : `${state.pelanggan.length} member`, s: state.profile.role === 'kitchen' ? 'Khusus Owner/Kasir' : `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` }
+      ];
+      document.getElementById('sum-kpis').innerHTML = kpis.map(k => `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4"><div class="text-xs text-[var(--muted)]">${k.l}</div><div class="text-lg font-semibold mt-1">${k.v}</div><div class="text-xs text-[var(--muted)] mt-1">${k.s}</div></div>`).join('');
+      document.getElementById('sum-lowstock').innerHTML = low.map(b => `<div class="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><span><strong>${esc(b.nama_bahan)}</strong> (${num(b.stok_akhir)}/${num(b.stok_minimum)} ${esc(b.satuan)})</span>${badge(b.status_stok)}</div>`).join('') || `<p class="text-xs text-[var(--muted)]">Semua stok Aman.</p>`;
+      document.getElementById('sum-mov').innerHTML = state.pergerakan.slice(0, 6).map(m => `<div class="flex justify-between p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><span>${esc(m.bahan_baku?.nama_bahan || m.bahan_id)} · <span class="text-[var(--muted)]">${esc(m.jenis_pergerakan)}</span></span><span class="font-mono" style="color:${m.qty_perubahan>=0?'var(--success)':'var(--error)'}">${m.qty_perubahan>=0?'+':''}${num(m.qty_perubahan)}</span></div>`).join('');
+    }
+
+    function renderStok() {
+      document.getElementById('stok-filters').innerHTML = ['Semua','Kritis','Menipis','Aman'].map(o =>
+        `<button onclick="state.stokFilter='${o}';renderStok();" class="px-2.5 py-1 rounded-full text-xs border ${state.stokFilter===o?'bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]':'bg-[var(--bg)] text-[var(--muted)] border-[var(--border)]'}">${o}</button>`
+      ).join('');
+      const q = document.getElementById('stok-search').value.toLowerCase();
+      const rows = state.bahan.filter(b => (state.stokFilter==='Semua'||b.status_stok===state.stokFilter) && (!q||`${b.bahan_id} ${b.nama_bahan} ${b.nama_supplier}`.toLowerCase().includes(q)));
+      document.getElementById('stok-tbody').innerHTML = rows.map(b => `
+        <tr>
+          <td class="py-2 pr-2"><div class="font-medium">${esc(b.nama_bahan)}</div><div class="text-[var(--muted)] font-mono">${b.bahan_id} · ${rp(b.harga_beli_per_satuan)}/${esc(b.satuan)}</div></td>
+          <td class="py-2 px-2 text-[var(--muted)]">${esc(b.nama_supplier)}</td>
+          <td class="py-2 px-2 text-right font-mono font-medium">${num(b.stok_akhir)} ${esc(b.satuan)}</td>
+          <td class="py-2 px-2 text-right font-mono text-[var(--muted)]">${num(b.stok_minimum)}</td>
+          <td class="py-2 px-2 text-right font-mono">${rp(b.nilai_stok_akhir)}</td>
+          <td class="py-2 px-2 text-center">${badge(b.status_stok)}</td>
+          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+            ${['owner','kitchen'].includes(state.profile.role) ? `<button onclick="openMovModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Mutasi</button>` : ''}
+            ${state.profile.role==='owner' ? `<button onclick="openBahanModal('${b.bahan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>` : ''}
+          </td>
+        </tr>`).join('');
+    }
+    document.getElementById('stok-search').addEventListener('input', renderStok);
+
+    function renderMov() {
+      document.getElementById('mov-tbody').innerHTML = state.pergerakan.map(m => `
+        <tr>
+          <td class="py-2 pr-2 font-mono"><div>${m.log_id}</div><div class="text-[var(--muted)]">${m.tanggal}</div></td>
+          <td class="py-2 px-2 font-medium">${esc(m.bahan_baku?.nama_bahan || m.bahan_id)}</td>
+          <td class="py-2 px-2 text-[var(--muted)]">${esc(m.jenis_pergerakan)}</td>
+          <td class="py-2 px-2 text-right font-mono" style="color:${m.qty_perubahan>=0?'var(--success)':'var(--error)'}">${m.qty_perubahan>=0?'+':''}${num(m.qty_perubahan)} ${esc(m.satuan)}</td>
+          <td class="py-2 pl-2 text-[var(--muted)]">${esc(m.keterangan||'—')}</td>
+        </tr>`).join('');
+    }
+
+    function renderSup() {
+      document.getElementById('sup-grid').innerHTML = state.suppliers.map(s => `
+        <div class="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1.5 text-xs">
+          <div class="flex justify-between"><div><div class="font-mono text-[var(--muted)]">${s.supplier_id} · ${esc(s.kota)}</div><div class="text-sm font-semibold">${esc(s.nama_supplier)}</div></div><span class="px-2 py-0.5 h-fit rounded-full bg-[var(--card)] border border-[var(--border)]">${esc(s.kategori_pasokan)}</span></div>
+          <div class="text-[var(--muted)]">${esc(s.kontak_nama)} · ${esc(s.no_telepon)}</div>
+          <div class="text-[var(--muted)]">Termin ${s.termin_bayar_hari} hr · Lead time ${s.lead_time_hari} hr</div>
+          ${state.profile.role==='owner' ? `<div class="pt-1.5 flex gap-1"><button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button><button onclick="delSup('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--error)]">Hapus</button></div>` : ''}
+        </div>`).join('');
+    }
+
+    function renderPo() {
+      document.getElementById('po-tbody').innerHTML = state.pembelian.map(p => `
+        <tr>
+          <td class="py-2 pr-2 font-mono"><div>${p.po_id}</div><div class="text-[var(--muted)]">${p.tanggal_order}</div></td>
+          <td class="py-2 px-2">${esc(p.suppliers?.nama_supplier || p.supplier_id)}</td>
+          <td class="py-2 px-2 text-right font-mono">${rp(p.total_biaya)}</td>
+          <td class="py-2 px-2 font-mono text-[var(--muted)]">${p.tanggal_terima || '—'}</td>
+          <td class="py-2 px-2 text-center">${badge(p.status)}</td>
+          <td class="py-2 pl-2 text-right">${p.status==='Menunggu' && ['owner','kitchen'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : '—'}</td>
+        </tr>`).join('');
+    }
+
+    function renderPlg() {
+      const q = document.getElementById('plg-search').value.toLowerCase();
+      const rows = state.pelanggan.filter(p => !q || `${p.nama_pelanggan} ${p.no_hp} ${p.catatan||''}`.toLowerCase().includes(q));
+      document.getElementById('plg-tbody').innerHTML = rows.map(p => `
+        <tr>
+          <td class="py-2 pr-2"><div class="font-medium">${esc(p.nama_pelanggan)}</div><div class="text-[var(--muted)] font-mono">${p.pelanggan_id}</div></td>
+          <td class="py-2 px-2"><div>${esc(p.no_hp)}</div><div class="text-[var(--muted)]">${esc(p.email||'—')}</div></td>
+          <td class="py-2 px-2 text-center">${badge(p.segmen)}</td>
+          <td class="py-2 px-2 text-right font-mono">${p.total_kunjungan}x</td>
+          <td class="py-2 px-2 text-right font-mono">${rp(p.total_belanja)}</td>
+          <td class="py-2 px-2 text-right font-mono">${num(p.poin)}</td>
+          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+            <button onclick="openKunjModal('${p.pelanggan_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">+ Belanja</button>
+            <button onclick="openPlgModal('${p.pelanggan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>
+            ${state.profile.role==='owner' ? `<button onclick="delPlg('${p.pelanggan_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : ''}
+          </td>
+        </tr>`).join('');
+    }
+    document.getElementById('plg-search').addEventListener('input', renderPlg);
+
+    function renderAudit() {
+      document.getElementById('audit-tbody').innerHTML = state.audit.map(a => `
+        <tr>
+          <td class="py-2 pr-2 font-mono text-[var(--muted)]">${new Date(a.waktu).toLocaleString('id-ID')}</td>
+          <td class="py-2 px-2"><div>${esc(a.user_email)}</div><div class="text-[var(--muted)]">${esc(a.user_role)}</div></td>
+          <td class="py-2 px-2 font-mono">${esc(a.tabel)}</td>
+          <td class="py-2 px-2">${badge(a.aksi)}</td>
+          <td class="py-2 px-2 font-mono">${esc(a.record_id||'—')}</td>
+          <td class="py-2 pl-2 text-[var(--muted)] max-w-xs truncate">${esc(JSON.stringify(a.data_baru || a.data_lama || {}))}</td>
+        </tr>`).join('') || `<tr><td colspan="6" class="py-6 text-center text-[var(--muted)]">Belum ada aktivitas terekam.</td></tr>`;
+    }
+
+    function renderTim() {
+      document.getElementById('tim-tbody').innerHTML = state.profiles.map(p => `
+        <tr>
+          <td class="py-2 pr-2 font-medium">${esc(p.nama_lengkap)}</td>
+          <td class="py-2 px-2 text-[var(--muted)]">${esc(p.email)}</td>
+          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','cashier','kitchen','owner'].map(r => `<option ${p.role===r?'selected':''}>${r}</option>`).join('')}</select></td>
+          <td class="py-2 px-2 text-center"><input id="aktif-${p.id}" type="checkbox" ${p.aktif?'checked':''} /></td>
+          <td class="py-2 pl-2 text-right"><button onclick="saveRole('${p.id}')" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Simpan</button></td>
+        </tr>`).join('');
+    }
+
+    async function saveRole(id) {
+      const role = document.getElementById(`role-${id}`).value;
+      const aktif = document.getElementById(`aktif-${id}`).checked;
+      const { error } = await sb.from('profiles').update({ role, aktif }).eq('id', id);
+      if (error) return toast(error.message, true);
+      toast('Role karyawan diperbarui'); refreshAll();
+    }
+
+    async function nextId(tbl, col, prefix, width) {
+      const { data, error } = await sb.rpc('generate_next_id', { p_table: tbl, p_col: col, p_prefix: prefix, p_width: width });
+      if (error) throw error;
+      return data;
+    }
+
+    // CRUD Modals (dengan label jelas & petunjuk agar mudah dipahami karyawan)
+    function openMovModal(bid='') {
+      openModal('Catat Mutasi Stok', `<form onsubmit="saveMov(event)" class="space-y-3.5">
+        <div>
+          <label class="${lbl}">Pilih Bahan Baku</label>
+          <select name="bahan_id" class="${inp}">${state.bahan.map(b => `<option value="${b.bahan_id}" ${b.bahan_id===bid?'selected':''}>${b.bahan_id} — ${esc(b.nama_bahan)} (sisa ${num(b.stok_akhir)} ${esc(b.satuan)})</option>`).join('')}</select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Jenis Mutasi</label>
+            <select name="jenis_pergerakan" class="${inp}"><option>Keluar - Pemakaian</option><option>Keluar - Waste</option><option>Masuk - Pembelian</option><option>Masuk - Lainnya</option><option>Penyesuaian Opname</option></select>
+          </div>
+          <div>
+            <label class="${lbl}">Tanggal</label>
+            <input type="date" name="tanggal" value="${today()}" class="${inp}" />
+          </div>
+        </div>
+        <div>
+          <label class="${lbl}">Jumlah Perubahan</label>
+          <input required type="number" step="0.1" name="qty" placeholder="contoh: 500" class="${inp}" />
+          <span class="${hint}">Masuk otomatis menambah (+), Keluar otomatis mengurangi (−). Khusus Opname boleh negatif (mis. -150).</span>
+        </div>
+        <div>
+          <label class="${lbl}">Keterangan / Alasan</label>
+          <input name="keterangan" placeholder="mis. Rekap pemakaian harian dari POS / susu tumpah" class="${inp}" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan Mutasi</button></div>
+      </form>`);
+    }
+    async function saveMov(e) {
+      e.preventDefault();
+      try {
+        const fd = new FormData(e.target);
+        const bid = fd.get('bahan_id');
+        const jenis = fd.get('jenis_pergerakan');
+        const raw = Number(fd.get('qty'));
+        const b = state.bahan.find(x => x.bahan_id === bid);
+        const signed = jenis.startsWith('Masuk') ? Math.abs(raw) : jenis.startsWith('Keluar') ? -Math.abs(raw) : raw;
+        const log_id = await nextId('pergerakan_stok', 'log_id', 'LOG', 5);
+        const { error } = await sb.from('pergerakan_stok').insert({ log_id, tanggal: fd.get('tanggal'), bahan_id: bid, jenis_pergerakan: jenis, referensi_id: `MNL-${today().replaceAll('-','')}`, qty_perubahan: signed, satuan: b.satuan, keterangan: fd.get('keterangan') });
+        if (error) throw error;
+        closeModal(); toast('Mutasi tercatat & masuk Audit Log'); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function openBahanModal(id='') {
+      const b = state.bahan.find(x => x.bahan_id === id);
+      openModal(b ? `Edit Bahan Baku — ${b.bahan_id} · ${b.nama_bahan}` : 'Tambah Bahan Baku Baru', `<form onsubmit="saveBahan(event,'${id}')" class="space-y-3.5">
+        ${b ? `<div class="px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] flex items-center justify-between text-xs"><span class="text-[var(--muted)]">Stok Akhir Saat Ini</span><span class="font-mono font-semibold">${num(b.stok_akhir)} ${esc(b.satuan)}</span></div>` : ''}
+        <div>
+          <label class="${lbl}">Nama Barang / Bahan Baku</label>
+          <input required name="nama_bahan" placeholder="contoh: Biji Kopi Espresso / Susu UHT" value="${esc(b?.nama_bahan||'')}" class="${inp}" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Kategori</label>
+            <input required name="kategori" placeholder="contoh: Kopi / Dairy / Kemasan" value="${esc(b?.kategori||'Minuman')}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Satuan Hitung</label>
+            <input required name="satuan" placeholder="contoh: gram, ml, pcs, kg" value="${esc(b?.satuan||'gram')}" class="${inp}" />
+          </div>
+        </div>
+        <div>
+          <label class="${lbl}">Nama Supplier</label>
+          <select name="supplier_id" class="${inp}">${state.suppliers.map(s => `<option value="${s.supplier_id}" ${b?.supplier_id===s.supplier_id?'selected':''}>${esc(s.nama_supplier)} (${esc(s.kategori_pasokan || s.kota)})</option>`).join('')}</select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Harga Beli per Satuan (Rp)</label>
+            <input required type="number" step="0.1" min="0" name="harga_beli_per_satuan" placeholder="contoh: 18" value="${b?.harga_beli_per_satuan??''}" class="${inp}" />
+            <span class="${hint}">Harga untuk 1 satuan (mis. per 1 gram / 1 ml / 1 pcs).</span>
+          </div>
+          <div>
+            <label class="${lbl}">Batas Stok Minimum</label>
+            <input required type="number" step="0.1" min="0" name="stok_minimum" placeholder="contoh: 1000" value="${b?.stok_minimum??1000}" class="${inp}" />
+            <span class="${hint}">Pengingat Menipis/Kritis jika stok ≤ batas ini.</span>
+          </div>
+        </div>
+        ${b ? `<p class="${hint}">Untuk menambah atau mengurangi jumlah stok, gunakan tombol <strong>Mutasi</strong> di tabel.</p>` : `<div><label class="${lbl}">Stok Awal (Saldo Hari Ini)</label><input type="number" step="0.1" min="0" name="stok_awal" value="0" placeholder="contoh: 5000" class="${inp}" /></div>`}
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button></div>
+      </form>`);
+    }
+    async function saveBahan(e, id) {
+      e.preventDefault();
+      try {
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        d.harga_beli_per_satuan = Number(d.harga_beli_per_satuan); d.stok_minimum = Number(d.stok_minimum);
+        if (!id) { d.bahan_id = await nextId('bahan_baku','bahan_id','BB',2); d.stok_awal = Number(d.stok_awal||0); }
+        const { error } = id ? await sb.from('bahan_baku').update(d).eq('bahan_id', id) : await sb.from('bahan_baku').insert(d);
+        if (error) throw error;
+        closeModal(); toast('Bahan baku disimpan'); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function openSupModal(id='') {
+      const s = state.suppliers.find(x => x.supplier_id === id);
+      openModal(s ? `Edit Supplier — ${s.supplier_id}` : 'Tambah Supplier Baru', `<form onsubmit="saveSup(event,'${id}')" class="space-y-3.5">
+        <div>
+          <label class="${lbl}">Nama Supplier / Toko</label>
+          <input required name="nama_supplier" placeholder="contoh: CV Kopi Nusantara" value="${esc(s?.nama_supplier||'')}" class="${inp}" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Kategori Pasokan</label>
+            <input required name="kategori_pasokan" placeholder="contoh: Kopi, Susu, Kemasan" value="${esc(s?.kategori_pasokan||'')}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Kota</label>
+            <input required name="kota" placeholder="contoh: Jakarta" value="${esc(s?.kota||'')}" class="${inp}" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Nama Kontak / PIC</label>
+            <input required name="kontak_nama" placeholder="contoh: Pak Budi" value="${esc(s?.kontak_nama||'')}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Nomor HP / WhatsApp</label>
+            <input required name="no_telepon" placeholder="contoh: 0812-xxxx-xxxx" value="${esc(s?.no_telepon||'')}" class="${inp}" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Termin Pembayaran (hari)</label>
+            <input type="number" min="0" name="termin_bayar_hari" value="${s?.termin_bayar_hari??7}" class="${inp}" />
+            <span class="${hint}">0 = bayar tunai saat barang datang.</span>
+          </div>
+          <div>
+            <label class="${lbl}">Lead Time Pengiriman (hari)</label>
+            <input type="number" min="1" name="lead_time_hari" value="${s?.lead_time_hari??1}" class="${inp}" />
+            <span class="${hint}">Estimasi lama pengiriman setelah PO dibuat.</span>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button></div>
+      </form>`);
+    }
+    async function saveSup(e, id) {
+      e.preventDefault();
+      try {
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        d.termin_bayar_hari = Number(d.termin_bayar_hari); d.lead_time_hari = Number(d.lead_time_hari);
+        if (!id) d.supplier_id = await nextId('suppliers','supplier_id','SUP',2);
+        const { error } = id ? await sb.from('suppliers').update(d).eq('supplier_id', id) : await sb.from('suppliers').insert(d);
+        if (error) throw error;
+        closeModal(); toast('Supplier disimpan'); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+    async function delSup(id) {
+      if (!confirm(`Hapus supplier ${id}?`)) return;
+      const { error } = await sb.from('suppliers').delete().eq('supplier_id', id);
+      if (error) return toast(error.message, true);
+      toast('Supplier dihapus'); refreshAll();
+    }
+
+    function updatePoTotal(form) {
+      const qty = Number(form.qty_order.value || 0);
+      const harga = Number(form.harga_satuan.value || 0);
+      const el = document.getElementById('po-total-preview');
+      if (el) el.textContent = rp(qty * harga);
+    }
+    function openPoModal() {
+      const b0 = state.bahan[0];
+      const initHarga = b0?.harga_beli_per_satuan || 0;
+      const initSat = b0?.satuan || 'satuan';
+      openModal('Buat Purchase Order (PO) Baru', `<form onsubmit="savePo(event)" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Supplier Tujuan</label>
+            <select name="supplier_id" class="${inp}">${state.suppliers.map(s => `<option value="${s.supplier_id}">${esc(s.nama_supplier)}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label class="${lbl}">Tanggal Order</label>
+            <input type="date" name="tanggal_order" value="${today()}" class="${inp}" />
+          </div>
+        </div>
+        <div>
+          <label class="${lbl}">Barang / Bahan yang Dipesan</label>
+          <select name="bahan_id" onchange="const o=this.selectedOptions[0]; this.form.harga_satuan.value=o.dataset.h; document.getElementById('po-sat-label').textContent=o.dataset.s; updatePoTotal(this.form);" class="${inp}">${state.bahan.map(b => `<option value="${b.bahan_id}" data-h="${b.harga_beli_per_satuan}" data-s="${esc(b.satuan)}">${b.bahan_id} — ${esc(b.nama_bahan)} (${esc(b.satuan)})</option>`).join('')}</select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Jumlah Pesan (<span id="po-sat-label">${esc(initSat)}</span>)</label>
+            <input required type="number" step="0.1" min="0.1" name="qty_order" value="1000" oninput="updatePoTotal(this.form)" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Harga per Satuan (Rp)</label>
+            <input required type="number" step="0.1" min="0" name="harga_satuan" value="${initHarga}" oninput="updatePoTotal(this.form)" class="${inp}" />
+          </div>
+        </div>
+        <div class="px-3 py-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between text-xs">
+          <span class="text-[var(--muted)]">Estimasi Total PO</span>
+          <span id="po-total-preview" class="text-sm font-mono font-semibold">${rp(1000 * initHarga)}</span>
+        </div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Buat PO</button></div>
+      </form>`);
+    }
+    async function savePo(e) {
+      e.preventDefault();
+      try {
+        const fd = new FormData(e.target);
+        const qty = Number(fd.get('qty_order')), harga = Number(fd.get('harga_satuan')), sub = Math.round(qty * harga);
+        const po_id = await nextId('pembelian','po_id','PO',4);
+        const po_detail_id = await nextId('pembelian_detail','po_detail_id','POD',4);
+        let r = await sb.from('pembelian').insert({ po_id, tanggal_order: fd.get('tanggal_order'), supplier_id: fd.get('supplier_id'), dibuat_oleh: state.profile.email, total_biaya: sub, status: 'Menunggu' });
+        if (r.error) throw r.error;
+        r = await sb.from('pembelian_detail').insert({ po_detail_id, po_id, bahan_id: fd.get('bahan_id'), qty_order: qty, harga_satuan: harga, subtotal_biaya: sub });
+        if (r.error) throw r.error;
+        closeModal(); toast(`PO ${po_id} berhasil dibuat`); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+    async function terimaPo(id) {
+      if (!confirm(`Terima barang untuk ${id}? Stok akan bertambah otomatis.`)) return;
+      const { error } = await sb.rpc('terima_po', { p_po_id: id });
+      if (error) return toast(error.message, true);
+      toast(`PO ${id} diterima & stok diperbarui`); refreshAll();
+    }
+
+    function openPlgModal(id='') {
+      const p = state.pelanggan.find(x => x.pelanggan_id === id);
+      openModal(p ? `Edit Pelanggan — ${p.pelanggan_id}` : 'Tambah Pelanggan Baru', `<form onsubmit="savePlg(event,'${id}')" class="space-y-3.5">
+        <div>
+          <label class="${lbl}">Nama Lengkap Pelanggan</label>
+          <input required name="nama_pelanggan" placeholder="contoh: Clarissa Wijaya" value="${esc(p?.nama_pelanggan||'')}" class="${inp}" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Nomor HP / WhatsApp</label>
+            <input required name="no_hp" placeholder="contoh: 0812-xxxx-xxxx" value="${esc(p?.no_hp||'')}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Segmen Member</label>
+            <select name="segmen" class="${inp}">${['Regular','Silver','Gold','VIP'].map(s => `<option ${p?.segmen===s?'selected':''}>${s}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div>
+          <label class="${lbl}">Email (opsional)</label>
+          <input type="email" name="email" placeholder="contoh: nama@email.com" value="${esc(p?.email||'')}" class="${inp}" />
+        </div>
+        <div>
+          <label class="${lbl}">Catatan Preferensi / Alergi</label>
+          <textarea name="catatan" rows="2" placeholder="mis. Kopi less sugar, alergi kacang, suka area VIP" class="${inp}">${esc(p?.catatan||'')}</textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button></div>
+      </form>`);
+    }
+    async function savePlg(e, id) {
+      e.preventDefault();
+      try {
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        if (!id) d.pelanggan_id = await nextId('pelanggan','pelanggan_id','PLG',3);
+        const { error } = id ? await sb.from('pelanggan').update(d).eq('pelanggan_id', id) : await sb.from('pelanggan').insert(d);
+        if (error) throw error;
+        closeModal(); toast('Data pelanggan disimpan'); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+    async function delPlg(id) {
+      if (!confirm(`Hapus pelanggan ${id}?`)) return;
+      const { error } = await sb.from('pelanggan').delete().eq('pelanggan_id', id);
+      if (error) return toast(error.message, true);
+      toast('Pelanggan dihapus'); refreshAll();
+    }
+    function openKunjModal(id) {
+      const p = state.pelanggan.find(x => x.pelanggan_id === id);
+      openModal(`Catat Belanja & Poin — ${p.nama_pelanggan}`, `<form onsubmit="saveKunj(event,'${id}')" class="space-y-3.5">
+        <div>
+          <label class="${lbl}">Total Belanja dari POS (Rp)</label>
+          <input required type="number" min="1000" step="500" name="nominal" placeholder="contoh: 150000" class="${inp}" />
+          <span class="${hint}">Otomatis menambah 1 poin per Rp 10.000 &amp; menaikkan segmen member.</span>
+        </div>
+        <div>
+          <label class="${lbl}">Tanggal Kunjungan</label>
+          <input type="date" name="tanggal" value="${today()}" class="${inp}" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Tambah Poin</button></div>
+      </form>`);
+    }
+    async function saveKunj(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const { data, error } = await sb.rpc('catat_kunjungan_pelanggan', { p_id: id, p_nominal: Number(fd.get('nominal')), p_tanggal: fd.get('tanggal') });
+      if (error) return toast(error.message, true);
+      closeModal(); toast(`+${data.poin_didapat} poin · Segmen: ${data.segmen}`); refreshAll();
+    }
+
+    function exportCsv(kind) {
+      const rows = kind === 'stok' ? state.bahan : (state[kind] || []);
+      if (!rows.length) return toast('Tidak ada data untuk diexport', true);
+      const cols = Object.keys(rows[0]).filter(k => typeof rows[0][k] !== 'object' || rows[0][k] === null);
+      const csv = [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replaceAll('"','""')}"`).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `elysium_${kind}_${today()}.csv`;
+      a.click();
+    }
+
+    if (!isConfigured) {
+      showScreen('setup-screen');
+    } else {
+      sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+      bootSession();
+    }
+  </script>
+</body>
+</html>
