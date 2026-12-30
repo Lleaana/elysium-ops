@@ -580,7 +580,7 @@
     let authMode = 'login';
     const state = {
       profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true, kasMonthly: [], kasSaldoServer: null,
-      shiftCfg: [], lokasiCfg: null, tanggalMerah: [], jadwal: [], absensi: [], absenReady: true, jadwalWeekStart: '',
+      shiftCfg: [], lokasiCfg: null, tanggalMerah: [], jadwal: [], absensi: [], absenReady: true, jadwalWeekStart: '', pendingAbsenFoto: null, pendingAbsenPreview: '',
       audit: [], profiles: [], staffNames: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
       kasWeekStart: '', kasShowAll: false, kasTipe: 'Semua', kasStatus: 'Semua',
       activeTab: 'ringkasan'
@@ -613,7 +613,7 @@
       el.style.color = err ? '#fff' : 'var(--bg)';
       el.classList.remove('hidden');
       clearTimeout(toastT);
-      toastT = setTimeout(() => el.classList.add('hidden'), 3200);
+      toastT = setTimeout(() => el.classList.add('hidden'), err ? 6000 : 3200);
     }
 
     function showScreen(id) {
@@ -1707,7 +1707,17 @@
           <form onsubmit="submitAbsenPulang(event)" class="space-y-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--card-border)]">
             <div>
               <label class="${lbl}">Foto Selfie Pulang (opsional)</label>
-              <input type="file" name="foto" accept="image/*" capture="user" class="${inp} py-1 text-xs" />
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
+                  Ambil Foto Selfie
+                  <input type="file" accept="image/*" capture="user" onchange="pickAbsenFoto(this)" class="sr-only" />
+                </label>
+                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
+                  Pilih dari Galeri / File
+                  <input type="file" accept="image/*" onchange="pickAbsenFoto(this)" class="sr-only" />
+                </label>
+              </div>
+              <div id="abs-foto-preview" class="mt-2">${renderAbsenFotoPreview()}</div>
             </div>
             <div>
               <label class="${lbl}">Catatan Pulang (opsional)</label>
@@ -1733,8 +1743,18 @@
             </div>
             <div>
               <label class="${lbl}">Foto Selfie Masuk (${selfieInfo})</label>
-              <input ${state.lokasiCfg?.wajib_selfie !== false ? 'required' : ''} type="file" name="foto" accept="image/*" capture="user" class="${inp} py-1 text-xs" />
-              <span class="${hint}">Kamera depan HP otomatis aktif &amp; foto dikompres ringan.</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
+                  Ambil Foto Selfie
+                  <input type="file" accept="image/*" capture="user" onchange="pickAbsenFoto(this)" class="sr-only" />
+                </label>
+                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
+                  Pilih dari Galeri / File
+                  <input type="file" accept="image/*" onchange="pickAbsenFoto(this)" class="sr-only" />
+                </label>
+              </div>
+              <div id="abs-foto-preview" class="mt-2">${renderAbsenFotoPreview()}</div>
+              <span class="${hint}">Di HP gunakan <strong>Ambil Foto Selfie</strong>; di laptop atau jika kamera bermasalah gunakan <strong>Pilih dari Galeri / File</strong>.</span>
             </div>
             <div class="flex flex-col justify-between gap-2">
               <div>
@@ -1844,13 +1864,50 @@
       `).join('') || `<tr><td colspan="8" class="py-6 text-center text-[var(--muted)]">Belum ada data absensi tercatat.</td></tr>`;
     }
 
+    function renderAbsenFotoPreview() {
+      if (!state.pendingAbsenFoto || !state.pendingAbsenPreview) return '';
+      const kb = Math.max(1, Math.round(state.pendingAbsenFoto.size / 1024));
+      return `<div class="flex items-center gap-2.5 p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+        <img src="${state.pendingAbsenPreview}" alt="Preview selfie" class="w-12 h-12 rounded-md object-cover border border-[var(--border)] shrink-0" />
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-medium truncate" style="color:var(--success)">Foto siap dikirim</div>
+          <div class="text-[10px] text-[var(--muted)] truncate">${esc(state.pendingAbsenFoto.name || 'selfie.jpg')} · ${kb} KB</div>
+        </div>
+        <button type="button" onclick="clearAbsenFoto()" class="px-2 py-1 rounded border border-[var(--border)] text-[10px] text-[var(--error)]">Hapus</button>
+      </div>`;
+    }
+
+    function pickAbsenFoto(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      if (state.pendingAbsenPreview) {
+        try { URL.revokeObjectURL(state.pendingAbsenPreview); } catch {}
+      }
+      state.pendingAbsenFoto = file;
+      state.pendingAbsenPreview = URL.createObjectURL(file);
+      const wrap = document.getElementById('abs-foto-preview');
+      if (wrap) wrap.innerHTML = renderAbsenFotoPreview();
+      input.value = '';
+    }
+
+    function clearAbsenFoto() {
+      if (state.pendingAbsenPreview) {
+        try { URL.revokeObjectURL(state.pendingAbsenPreview); } catch {}
+      }
+      state.pendingAbsenFoto = null;
+      state.pendingAbsenPreview = '';
+      const wrap = document.getElementById('abs-foto-preview');
+      if (wrap) wrap.innerHTML = '';
+    }
+
     async function getCurrentCoordsIfNeeded() {
-      if (!navigator.geolocation) return { lat: null, lng: null };
       const needGps = Boolean(state.lokasiCfg?.gps_aktif);
+      if (!needGps) return { lat: null, lng: null };
+      if (!navigator.geolocation) throw new Error('Browser tidak mendukung GPS');
       return new Promise((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(
           pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-          err => needGps ? reject(new Error('Izin GPS diperlukan untuk absen masuk: ' + err.message)) : resolve({ lat: null, lng: null }),
+          err => reject(new Error('Izin GPS diperlukan untuk absen masuk: ' + err.message)),
           { enableHighAccuracy: true, timeout: 8000 }
         );
       });
@@ -1859,8 +1916,10 @@
     async function uploadAbsenSelfie(file) {
       if (!file || file.size === 0) return null;
       const compressed = await compressImage(file, 960, 0.72);
-      const path = `absensi/${state.profile.id}/${Date.now()}.jpg`;
-      const { error } = await sb.storage.from('bukti-nota').upload(path, compressed, { contentType: 'image/jpeg', upsert: false });
+      const mime = compressed.type || file.type || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('heic') ? 'heic' : 'jpg';
+      const path = `absensi/${state.profile.id}/${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from('bukti-nota').upload(path, compressed, { contentType: mime, upsert: false });
       if (error) throw new Error('Gagal upload selfie: ' + error.message);
       return path;
     }
@@ -1870,8 +1929,12 @@
       await withSubmitLock(e.target, async () => {
         try {
           const fd = new FormData(e.target);
+          const fotoFile = state.pendingAbsenFoto;
+          if (state.lokasiCfg?.wajib_selfie !== false && (!fotoFile || fotoFile.size === 0)) {
+            throw new Error('Silakan tekan "Ambil Foto Selfie" atau "Pilih dari Galeri / File" terlebih dahulu.');
+          }
           const coords = await getCurrentCoordsIfNeeded();
-          const fotoUrl = await uploadAbsenSelfie(fd.get('foto'));
+          const fotoUrl = await uploadAbsenSelfie(fotoFile);
           const { data, error } = await sb.rpc('absen_masuk', {
             p_shift: fd.get('shift'),
             p_foto_url: fotoUrl,
@@ -1880,6 +1943,7 @@
             p_catatan: fd.get('catatan') || null
           });
           if (error) throw error;
+          clearAbsenFoto();
           toast(`Absen Masuk berhasil! Status: ${data.status}${data.menit_telat ? ` (telat ${data.menit_telat} mnt)` : ''}`);
           await refreshAll();
         } catch (err) { toast(err.message, true); }
@@ -1891,12 +1955,13 @@
       await withSubmitLock(e.target, async () => {
         try {
           const fd = new FormData(e.target);
-          const fotoUrl = await uploadAbsenSelfie(fd.get('foto'));
+          const fotoUrl = await uploadAbsenSelfie(state.pendingAbsenFoto);
           const { data, error } = await sb.rpc('absen_pulang', {
             p_foto_url: fotoUrl,
             p_catatan: fd.get('catatan') || null
           });
           if (error) throw error;
+          clearAbsenFoto();
           toast(`Absen Pulang tercatat! Durasi kerja: ${fmtDurasi(data.durasi_menit)}`);
           await refreshAll();
         } catch (err) { toast(err.message, true); }
