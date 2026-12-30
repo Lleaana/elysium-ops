@@ -107,7 +107,7 @@
       <div class="text-center space-y-1">
         <img src="./logo.jpg" alt="Elysium Coffee and Space" class="w-24 h-24 mx-auto rounded-2xl object-contain bg-black p-1.5 border border-[var(--border)] shadow-sm mb-2" />
         <h1 class="text-lg font-semibold">Elysium Coffee and Space</h1>
-        <p class="text-xs text-[var(--muted)]">Stok · Supplier · PO · Pelanggan · Audit Log</p>
+        <p class="text-xs text-[var(--muted)]">Stok · Supplier · PO · Kas · Karyawan · Absensi</p>
       </div>
 
       <div class="flex rounded-lg p-1 bg-[var(--bg)] border border-[var(--border)] text-xs font-medium">
@@ -126,7 +126,7 @@
             <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
               <option value="staff">Karyawan / Staff (Jadwal Shift &amp; Absensi Saja)</option>
               <option value="purchasing">Bagian Gudang (Stok, Mutasi &amp; Terima Barang)</option>
-              <option value="manager">Manager (Pembelian, PO, WA Supplier, Kas, Pelanggan &amp; Shift)</option>
+              <option value="manager">Manager (Pembelian, PO, WA Supplier, Kas, Karyawan &amp; Shift)</option>
             </select>
             <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
           </div>
@@ -415,26 +415,58 @@
 </div>
       </section>
 
-      <!-- Pelanggan -->
-      <section id="tab-pelanggan" class="tab-panel hidden space-y-4">
-        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Data Karyawan (Owner & Manager; Gaji & Rekening khusus Owner via RLS) -->
+      <section id="tab-karyawan" class="tab-panel hidden space-y-4">
+        <div class="ely-card p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h2 class="text-sm sm:text-base font-semibold">Data Pelanggan &amp; Poin</h2>
-              <p class="text-xs text-[var(--muted)]">1 poin / Rp 10.000 belanja · segmen naik otomatis di server.</p>
+              <h2 class="text-sm sm:text-base font-semibold">Data Karyawan Elysium</h2>
+              <p class="text-xs text-[var(--muted)]">Akun baru yang disetujui di <strong>Tim &amp; Role</strong> otomatis masuk ke sini. Kamu juga bisa tambah staf casual/harian tanpa akun login.</p>
             </div>
-            <div class="flex gap-2">
-              <button onclick="exportCsv('pelanggan')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
-              <button data-role="owner,manager" onclick="openPlgModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Pelanggan</button>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportCsv('karyawan')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
+              <button data-role="owner,manager" onclick="openKaryawanModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah Karyawan</button>
             </div>
           </div>
-          <input id="plg-search" type="search" placeholder="Cari nama, no HP, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
+
+          <div id="kry-not-ready" class="hidden p-3 rounded-lg border text-xs" style="border-color:var(--warning);color:var(--warning)">
+            Modul Data Karyawan belum diaktifkan di Supabase. Jalankan file <strong><code>supabase/06_data_karyawan.sql</code></strong> di SQL Editor, lalu tekan Refresh.
+          </div>
+
+          <div id="kry-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="kry-search" type="search" placeholder="Cari nama, no HP, alamat, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
+            <select id="kry-divisi" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+              <option value="">Semua Divisi</option>
+              <option>Owner</option><option>Manager</option><option>Gudang</option>
+              <option>Barista</option><option>Kitchen</option><option>Server</option>
+              <option>Kasir</option><option>Cleaning</option><option>Lainnya</option>
+            </select>
+            <select id="kry-status" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+              <option value="">Semua Status</option>
+              <option>Tetap</option><option>Kontrak</option><option>Casual</option><option>Training</option><option>Nonaktif</option>
+            </select>
+          </div>
+
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left border-collapse">
-              <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-2 pr-2">Nama</th><th class="py-2 px-2">Kontak</th><th class="py-2 px-2 text-center">Segmen</th><th class="py-2 px-2 text-right">Kunjungan</th><th class="py-2 px-2 text-right">Belanja</th><th class="py-2 px-2 text-right">Poin</th><th class="py-2 pl-2 text-right">Aksi</th></tr></thead>
-              <tbody id="plg-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+                  <th class="py-2 pr-2">Nama / ID</th>
+                  <th class="py-2 px-2">Kontak WA</th>
+                  <th class="py-2 px-2 text-center">Divisi</th>
+                  <th class="py-2 px-2 text-center">Status</th>
+                  <th class="py-2 px-2">Tgl Masuk</th>
+                  <th class="py-2 px-2 text-center">Akun Login</th>
+                  <th data-role="owner" class="py-2 px-2 text-right">Gaji / Upah</th>
+                  <th class="py-2 pl-2 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="kry-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
             </table>
           </div>
+          <p data-role="owner" class="text-[11px] text-[var(--muted)]">Info keamanan: kolom <strong>Gaji / Upah, Bank, No. Rekening &amp; NIK KTP</strong> dilindungi RLS PostgreSQL — hanya akun <strong>Owner</strong> yang dapat melihat maupun mengubahnya.</p>
         </div>
       </section>
 
@@ -545,7 +577,7 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + hapus + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, pelanggan, jadwal &amp; Audit Log · <strong>Gudang</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
+              <strong>Owner</strong>: akses penuh + hapus + gaji/rekening + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, biodata karyawan, jadwal &amp; Audit Log · <strong>Gudang</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
             </p>
           </div>
           <div class="overflow-x-auto">
@@ -558,7 +590,7 @@
       </section>
     </main>
     <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-[11px] text-[var(--muted)] border-t border-[var(--card-border)] mt-4">
-      Elysium Coffee and Space · Trawas &nbsp;·&nbsp; Sistem Manajemen Stok, Supplier, PO, Kas &amp; Pelanggan
+      Elysium Coffee and Space · Trawas &nbsp;·&nbsp; Sistem Manajemen Stok, Supplier, PO, Kas, Karyawan &amp; Absensi
     </footer>
   </div>
 
@@ -579,7 +611,7 @@
     let sb = null;
     let authMode = 'login';
     const state = {
-      profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true, kasMonthly: [], kasSaldoServer: null,
+      profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], karyawan: [], karyawanPayroll: [], karyawanReady: true, kas: [], kasReady: true, kasMonthly: [], kasSaldoServer: null,
       shiftCfg: [], lokasiCfg: null, tanggalMerah: [], jadwal: [], absensi: [], absenReady: true, jadwalWeekStart: '', pendingAbsenFoto: null, pendingAbsenPreview: '',
       audit: [], profiles: [], staffNames: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
       kasWeekStart: '', kasShowAll: false, kasTipe: 'Semua', kasStatus: 'Semua',
@@ -678,7 +710,7 @@
         { id: 'supplier', label: 'Supplier & PO', roles: ['owner','manager','purchasing'] },
         { id: 'kas', label: 'Kas & Modal', roles: ['owner','manager'] },
         { id: 'absensi', label: 'Jadwal & Absensi', roles: ['owner','manager','purchasing','staff'] },
-        { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','manager'] },
+        { id: 'karyawan', label: 'Data Karyawan', roles: ['owner','manager'] },
         { id: 'audit', label: 'Audit Log', roles: ['owner','manager'] },
         { id: 'tim', label: pendingCnt > 0 ? `Tim & Role <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background:var(--warning)">${pendingCnt}</span>` : 'Tim & Role', roles: ['owner'] }
       ].filter(t => t.roles.includes(r));
@@ -783,13 +815,19 @@
           state.pembelian = poData || [];
         }
         if (['owner','manager'].includes(r)) {
-          const [plgRes, aRes, kRes, mthRes] = await Promise.all([
-            sb.from('pelanggan').select('*').order('total_belanja', { ascending: false }),
+          const [kryRes, aRes, kRes, mthRes] = await Promise.all([
+            sb.from('karyawan').select('*').order('karyawan_id', { ascending: true }),
             sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100),
             sb.from('kas_transaksi').select('*, suppliers(nama_supplier)').order('tanggal', { ascending: false }).order('kas_id', { ascending: false }).limit(5000),
             sb.from('v_ringkasan_kas_bulanan').select('*').order('bulan', { ascending: false }).limit(24)
           ]);
-          state.pelanggan = plgRes.data || [];
+          if (kryRes.error) {
+            state.karyawanReady = false;
+            state.karyawan = [];
+          } else {
+            state.karyawanReady = true;
+            state.karyawan = kryRes.data || [];
+          }
           state.audit = aRes.data || [];
           if (kRes.error) {
             state.kasReady = false;
@@ -801,12 +839,16 @@
           state.kasMonthly = mthRes.error ? [] : (mthRes.data || []);
         }
         if (r === 'owner') {
-          const { data } = await sb.from('profiles').select('*').order('dibuat_pada', { ascending: true });
-          state.profiles = data || [];
+          const [prRes, payRes] = await Promise.all([
+            sb.from('profiles').select('*').order('dibuat_pada', { ascending: true }),
+            state.karyawanReady ? sb.from('karyawan_payroll').select('*') : Promise.resolve({ data: [] })
+          ]);
+          state.profiles = prRes.data || [];
+          state.karyawanPayroll = payRes.error ? [] : (payRes.data || []);
         }
 
         if (r !== 'staff') {
-          renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderKas(); renderPlg(); renderAudit(); renderTim();
+          renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderKas(); renderKaryawan(); renderAudit(); renderTim();
         }
         renderAbsensi();
         renderTabs();
@@ -841,7 +883,7 @@
         { l: 'Nilai Stok', v: rp(nilai), s: `${state.bahan.length} bahan aktif`, col: 'var(--primary)' },
         { l: 'Perlu Reorder', v: `${low.length} item`, s: `${low.filter(x => x.status_stok==='Kritis').length} Kritis · ${low.filter(x => x.status_stok==='Menipis').length} Menipis`, col: low.length ? 'var(--warning)' : 'var(--success)' },
         { l: 'Supplier / PO', v: `${state.suppliers.length} sup`, s: `${poWait} PO menunggu diterima`, col: 'var(--fg)' },
-        { l: 'Pelanggan', v: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.length} member` : '—', s: ['owner','manager'].includes(state.profile.role) ? `${state.pelanggan.filter(p => ['VIP','Gold'].includes(p.segmen)).length} VIP/Gold` : 'Khusus Owner/Manager', col: 'var(--fg)' }
+        { l: 'Karyawan', v: ['owner','manager'].includes(state.profile.role) ? (state.karyawanReady ? `${state.karyawan.filter(k => k.status_kerja !== 'Nonaktif').length} aktif` : '—') : '—', s: ['owner','manager'].includes(state.profile.role) ? (state.karyawanReady ? `${state.karyawan.filter(k => k.status_kerja === 'Casual').length} Casual · ${state.karyawan.filter(k => k.status_kerja === 'Tetap').length} Tetap` : 'Jalankan 06_data_karyawan.sql') : 'Khusus Owner/Manager', col: 'var(--fg)' }
       ];
       document.getElementById('sum-kpis').innerHTML = kpis.map(k => `
         <div class="ely-card p-4 sm:p-5 flex flex-col justify-between">
@@ -1538,25 +1580,88 @@
       a.click();
     }
 
-    function renderPlg() {
-      const q = document.getElementById('plg-search').value.toLowerCase();
-      const rows = state.pelanggan.filter(p => !q || `${p.nama_pelanggan} ${p.no_hp} ${p.catatan||''}`.toLowerCase().includes(q));
-      document.getElementById('plg-tbody').innerHTML = rows.map(p => `
+    const KRY_DIVISI_OPTS = ['Owner','Manager','Gudang','Barista','Kitchen','Server','Kasir','Cleaning','Lainnya'];
+    const KRY_STATUS_OPTS = ['Tetap','Kontrak','Casual','Training','Nonaktif'];
+    const KRY_STATUS_STYLE = {
+      Tetap:    'color:var(--success)',
+      Kontrak:  'color:var(--primary)',
+      Casual:   'color:var(--warning)',
+      Training: 'color:#2563eb',
+      Nonaktif: 'color:var(--muted)'
+    };
+
+    function renderKaryawan() {
+      const notReady = document.getElementById('kry-not-ready');
+      const tbody = document.getElementById('kry-tbody');
+      const statsEl = document.getElementById('kry-stats');
+      if (!tbody) return;
+      if (!state.karyawanReady) {
+        notReady?.classList.remove('hidden');
+        tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-[var(--muted)]">Jalankan <code>supabase/06_data_karyawan.sql</code> terlebih dahulu.</td></tr>`;
+        if (statsEl) statsEl.innerHTML = '';
+        return;
+      }
+      notReady?.classList.add('hidden');
+      const all = state.karyawan;
+      const aktif = all.filter(k => k.status_kerja !== 'Nonaktif');
+      if (statsEl) {
+        statsEl.innerHTML = [
+          { l: 'Total Aktif', v: aktif.length, c: 'var(--fg)' },
+          { l: 'Tetap / Kontrak', v: all.filter(k => ['Tetap','Kontrak'].includes(k.status_kerja)).length, c: 'var(--success)' },
+          { l: 'Casual / Training', v: all.filter(k => ['Casual','Training'].includes(k.status_kerja)).length, c: 'var(--warning)' },
+          { l: 'Nonaktif', v: all.filter(k => k.status_kerja === 'Nonaktif').length, c: 'var(--muted)' }
+        ].map(x => `<div class="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]"><div class="text-[11px] text-[var(--muted)]">${x.l}</div><div class="text-base font-mono font-semibold" style="color:${x.c}">${x.v}</div></div>`).join('');
+      }
+      const q = (document.getElementById('kry-search')?.value || '').toLowerCase();
+      const dv = document.getElementById('kry-divisi')?.value || '';
+      const st = document.getElementById('kry-status')?.value || '';
+      const rows = all.filter(k =>
+        (!q || `${k.nama_lengkap} ${k.karyawan_id} ${k.no_hp} ${k.divisi} ${k.alamat||''} ${k.catatan||''}`.toLowerCase().includes(q)) &&
+        (!dv || k.divisi === dv) &&
+        (!st || k.status_kerja === st)
+      );
+      const isOwner = state.profile?.role === 'owner';
+      tbody.innerHTML = rows.map(k => {
+        const pay = isOwner ? state.karyawanPayroll.find(x => x.karyawan_id === k.karyawan_id) : null;
+        const payText = pay && (Number(pay.gaji_pokok) > 0 || Number(pay.upah_harian) > 0)
+          ? `${Number(pay.gaji_pokok) > 0 ? rp(pay.gaji_pokok) + '/bln' : ''}${Number(pay.gaji_pokok) > 0 && Number(pay.upah_harian) > 0 ? '<br>' : ''}${Number(pay.upah_harian) > 0 ? rp(pay.upah_harian) + '/hr' : ''}`
+          : '<span class="text-[var(--muted)]">—</span>';
+        const hasWa = Boolean(normalizeWa(k.no_hp));
+        return `
         <tr>
-          <td class="py-2 pr-2"><div class="font-medium">${esc(p.nama_pelanggan)}</div><div class="text-[var(--muted)] font-mono">${p.pelanggan_id}</div></td>
-          <td class="py-2 px-2"><div>${esc(p.no_hp)}</div><div class="text-[var(--muted)]">${esc(p.email||'—')}</div></td>
-          <td class="py-2 px-2 text-center">${badge(p.segmen)}</td>
-          <td class="py-2 px-2 text-right font-mono">${p.total_kunjungan}x</td>
-          <td class="py-2 px-2 text-right font-mono">${rp(p.total_belanja)}</td>
-          <td class="py-2 px-2 text-right font-mono">${num(p.poin)}</td>
-          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
-            <button onclick="openKunjModal('${p.pelanggan_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">+ Belanja</button>
-            <button onclick="openPlgModal('${p.pelanggan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>
-            ${state.profile.role==='owner' ? `<button onclick="delPlg('${p.pelanggan_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : ''}
+          <td class="py-2 pr-2">
+            <div class="font-medium">${esc(k.nama_lengkap)}</div>
+            <div class="text-[10px] text-[var(--muted)] font-mono">${esc(k.karyawan_id)}</div>
           </td>
-        </tr>`).join('');
+          <td class="py-2 px-2">
+            <div class="font-mono">${esc(k.no_hp || '—')}</div>
+            ${k.kontak_darurat ? `<div class="text-[10px] text-[var(--muted)]">Darurat: ${esc(k.kontak_darurat)}</div>` : ''}
+          </td>
+          <td class="py-2 px-2 text-center"><span class="ely-badge" style="color:var(--primary)">${esc(k.divisi)}</span></td>
+          <td class="py-2 px-2 text-center"><span class="ely-badge" style="${KRY_STATUS_STYLE[k.status_kerja] || 'color:var(--muted)'}">${esc(k.status_kerja)}</span></td>
+          <td class="py-2 px-2 font-mono text-[var(--muted)] whitespace-nowrap">${esc(k.tanggal_masuk || '—')}</td>
+          <td class="py-2 px-2 text-center">${k.user_id ? `<span class="ely-badge" style="color:var(--success)">Terhubung</span>` : `<span class="text-[10px] text-[var(--muted)]">Offline</span>`}</td>
+          ${isOwner ? `<td class="py-2 px-2 text-right font-mono text-[11px] whitespace-nowrap">${payText}</td>` : ''}
+          <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
+            ${hasWa ? `<button onclick="openWaKaryawan('${k.karyawan_id}')" class="px-2 py-1 rounded text-white font-medium" style="background:#1f9d55">WA</button>` : ''}
+            <button onclick="openKaryawanModal('${k.karyawan_id}')" class="px-2 py-1 rounded border border-[var(--border)]">Edit</button>
+            ${isOwner ? `<button onclick="delKaryawan('${k.karyawan_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="${isOwner ? 8 : 7}" class="py-6 text-center text-[var(--muted)]">Tidak ada data karyawan sesuai filter.</td></tr>`;
     }
-    document.getElementById('plg-search').addEventListener('input', renderPlg);
+    ['kry-search','kry-divisi','kry-status'].forEach(id => {
+      document.getElementById(id)?.addEventListener(id === 'kry-search' ? 'input' : 'change', renderKaryawan);
+    });
+
+    function openWaKaryawan(id) {
+      const k = state.karyawan.find(x => x.karyawan_id === id);
+      if (!k) return;
+      const wa = normalizeWa(k.no_hp);
+      if (!wa) return toast('Nomor WhatsApp karyawan belum diisi', true);
+      const msg = `Halo *${k.nama_lengkap}*, ini dari manajemen *Elysium Coffee and Space*.`;
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+    }
 
     function renderAudit() {
       document.getElementById('audit-tbody').innerHTML = state.audit.map(a => `
@@ -2975,71 +3080,140 @@
       });
     }
 
-    function openPlgModal(id='') {
-      const p = state.pelanggan.find(x => x.pelanggan_id === id);
-      openModal(p ? `Edit Pelanggan — ${p.pelanggan_id}` : 'Tambah Pelanggan Baru', `<form onsubmit="savePlg(event,'${id}')" class="space-y-3.5">
-        <div>
-          <label class="${lbl}">Nama Lengkap Pelanggan</label>
-          <input required name="nama_pelanggan" placeholder="contoh: Clarissa Wijaya" value="${esc(p?.nama_pelanggan||'')}" class="${inp}" />
+    function openKaryawanModal(id='') {
+      const k = state.karyawan.find(x => x.karyawan_id === id);
+      const isOwner = state.profile?.role === 'owner';
+      const pay = (isOwner && k) ? (state.karyawanPayroll.find(x => x.karyawan_id === k.karyawan_id) || {}) : {};
+      openModal(k ? `Edit Karyawan — ${k.karyawan_id}` : 'Tambah Karyawan Baru', `<form onsubmit="saveKaryawan(event,'${id}')" class="space-y-3.5 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Nama Lengkap</label>
+            <input required name="nama_lengkap" placeholder="contoh: Dimas Pratama" value="${esc(k?.nama_lengkap||'')}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Nomor HP / WhatsApp</label>
+            <input name="no_hp" placeholder="contoh: 0812-xxxx-xxxx" value="${esc(k?.no_hp||'')}" class="${inp}" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="${lbl}">Divisi / Posisi</label>
+            <select name="divisi" class="${inp}">${KRY_DIVISI_OPTS.map(dv => `<option ${(k?.divisi||'Barista')===dv?'selected':''}>${dv}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label class="${lbl}">Status Kerja</label>
+            <select name="status_kerja" class="${inp}">${KRY_STATUS_OPTS.map(st => `<option ${(k?.status_kerja||'Tetap')===st?'selected':''}>${st}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label class="${lbl}">Tanggal Masuk</label>
+            <input type="date" name="tanggal_masuk" value="${esc(k?.tanggal_masuk || today())}" class="${inp}" />
+          </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="${lbl}">Nomor HP / WhatsApp</label>
-            <input required name="no_hp" placeholder="contoh: 0812-xxxx-xxxx" value="${esc(p?.no_hp||'')}" class="${inp}" />
+            <label class="${lbl}">Kontak Darurat (opsional)</label>
+            <input name="kontak_darurat" placeholder="mis. Ibu - 0813xxxx" value="${esc(k?.kontak_darurat||'')}" class="${inp}" />
           </div>
           <div>
-            <label class="${lbl}">Segmen Member</label>
-            <select name="segmen" class="${inp}">${['Regular','Silver','Gold','VIP'].map(s => `<option ${p?.segmen===s?'selected':''}>${s}</option>`).join('')}</select>
+            <label class="${lbl}">Alamat Domisili (opsional)</label>
+            <input name="alamat" placeholder="mis. Desa Ketapanrame, Trawas" value="${esc(k?.alamat||'')}" class="${inp}" />
           </div>
         </div>
         <div>
-          <label class="${lbl}">Email (opsional)</label>
-          <input type="email" name="email" placeholder="contoh: nama@email.com" value="${esc(p?.email||'')}" class="${inp}" />
+          <label class="${lbl}">Catatan (opsional)</label>
+          <textarea name="catatan" rows="2" placeholder="mis. Bisa latte art, kuliah pagi Senin-Rabu, dll." class="${inp}">${esc(k?.catatan||'')}</textarea>
         </div>
-        <div>
-          <label class="${lbl}">Catatan Preferensi / Alergi</label>
-          <textarea name="catatan" rows="2" placeholder="mis. Kopi less sugar, alergi kacang, suka area VIP" class="${inp}">${esc(p?.catatan||'')}</textarea>
+        ${isOwner ? `
+        <div class="p-3 rounded-lg bg-[var(--bg)] border border-[var(--border)] space-y-2.5">
+          <div class="text-xs font-semibold" style="color:var(--primary)">Gaji, Rekening &amp; Identitas (Khusus Owner)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="${lbl}">Gaji Pokok / Bulan (Rp)</label>
+              <input type="number" min="0" step="1000" name="gaji_pokok" value="${pay.gaji_pokok ?? 0}" class="${inp} font-mono" />
+            </div>
+            <div>
+              <label class="${lbl}">Upah Harian / Casual (Rp)</label>
+              <input type="number" min="0" step="1000" name="upah_harian" value="${pay.upah_harian ?? 0}" class="${inp} font-mono" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="${lbl}">Nama Bank</label>
+              <input name="nama_bank" placeholder="BCA / BRI / Mandiri" value="${esc(pay.nama_bank||'')}" class="${inp}" />
+            </div>
+            <div>
+              <label class="${lbl}">No. Rekening</label>
+              <input name="no_rekening" placeholder="contoh: 1234567890" value="${esc(pay.no_rekening||'')}" class="${inp} font-mono" />
+            </div>
+            <div>
+              <label class="${lbl}">Atas Nama</label>
+              <input name="atas_nama_rekening" value="${esc(pay.atas_nama_rekening||'')}" class="${inp}" />
+            </div>
+          </div>
+          <div>
+            <label class="${lbl}">NIK KTP (opsional)</label>
+            <input name="nik_ktp" placeholder="16 digit NIK" value="${esc(pay.nik_ktp||'')}" class="${inp} font-mono" />
+          </div>
+        </div>` : ''}
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button>
         </div>
-        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan</button></div>
-      </form>`);
+      </form>`, true);
     }
-    async function savePlg(e, id) {
+
+    async function saveKaryawan(e, id) {
       e.preventDefault();
-      try {
-        const d = Object.fromEntries(new FormData(e.target).entries());
-        if (!id) d.pelanggan_id = await nextId('pelanggan','pelanggan_id','PLG',3);
-        const { error } = id ? await sb.from('pelanggan').update(d).eq('pelanggan_id', id) : await sb.from('pelanggan').insert(d);
-        if (error) throw error;
-        closeModal(); toast('Data pelanggan disimpan'); refreshAll();
-      } catch (err) { toast(err.message, true); }
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const bio = {
+            nama_lengkap: String(fd.get('nama_lengkap') || '').trim(),
+            no_hp: String(fd.get('no_hp') || '').trim(),
+            divisi: String(fd.get('divisi') || 'Barista'),
+            status_kerja: String(fd.get('status_kerja') || 'Tetap'),
+            tanggal_masuk: fd.get('tanggal_masuk') || null,
+            kontak_darurat: String(fd.get('kontak_darurat') || '').trim(),
+            alamat: String(fd.get('alamat') || '').trim(),
+            catatan: String(fd.get('catatan') || '').trim()
+          };
+          let kryId = id;
+          if (!kryId) {
+            const { data: newId, error: idErr } = await sb.rpc('next_karyawan_id');
+            if (idErr) throw idErr;
+            kryId = newId;
+            bio.karyawan_id = kryId;
+            const { error } = await sb.from('karyawan').insert(bio);
+            if (error) throw error;
+          } else {
+            const { error } = await sb.from('karyawan').update(bio).eq('karyawan_id', kryId);
+            if (error) throw error;
+          }
+
+          if (state.profile?.role === 'owner') {
+            const pay = {
+              karyawan_id: kryId,
+              gaji_pokok: Number(fd.get('gaji_pokok') || 0),
+              upah_harian: Number(fd.get('upah_harian') || 0),
+              nama_bank: String(fd.get('nama_bank') || '').trim(),
+              no_rekening: String(fd.get('no_rekening') || '').trim(),
+              atas_nama_rekening: String(fd.get('atas_nama_rekening') || '').trim(),
+              nik_ktp: String(fd.get('nik_ktp') || '').trim()
+            };
+            const { error: pErr } = await sb.from('karyawan_payroll').upsert(pay, { onConflict: 'karyawan_id' });
+            if (pErr) throw pErr;
+          }
+
+          closeModal(); toast('Data karyawan disimpan'); refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
     }
-    async function delPlg(id) {
-      if (!confirm(`Hapus pelanggan ${id}?`)) return;
-      const { error } = await sb.from('pelanggan').delete().eq('pelanggan_id', id);
+
+    async function delKaryawan(id) {
+      if (!confirm(`Hapus data karyawan ${id}? (Akun login & riwayat absensi tetap aman)`)) return;
+      const { error } = await sb.from('karyawan').delete().eq('karyawan_id', id);
       if (error) return toast(error.message, true);
-      toast('Pelanggan dihapus'); refreshAll();
-    }
-    function openKunjModal(id) {
-      const p = state.pelanggan.find(x => x.pelanggan_id === id);
-      openModal(`Catat Belanja & Poin — ${p.nama_pelanggan}`, `<form onsubmit="saveKunj(event,'${id}')" class="space-y-3.5">
-        <div>
-          <label class="${lbl}">Total Belanja dari POS (Rp)</label>
-          <input required type="number" min="1000" step="500" name="nominal" placeholder="contoh: 150000" class="${inp}" />
-          <span class="${hint}">Otomatis menambah 1 poin per Rp 10.000 &amp; menaikkan segmen member.</span>
-        </div>
-        <div>
-          <label class="${lbl}">Tanggal Kunjungan</label>
-          <input type="date" name="tanggal" value="${today()}" class="${inp}" />
-        </div>
-        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button><button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Tambah Poin</button></div>
-      </form>`);
-    }
-    async function saveKunj(e, id) {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const { data, error } = await sb.rpc('catat_kunjungan_pelanggan', { p_id: id, p_nominal: Number(fd.get('nominal')), p_tanggal: fd.get('tanggal') });
-      if (error) return toast(error.message, true);
-      closeModal(); toast(`+${data.poin_didapat} poin · Segmen: ${data.segmen}`); refreshAll();
+      toast('Data karyawan dihapus'); refreshAll();
     }
 
     function exportCsv(kind) {
