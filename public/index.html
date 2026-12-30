@@ -6,6 +6,11 @@
   <title>Elysium Coffee and Space — Web Operasional</title>
   <link rel="icon" type="image/jpeg" href="./logo.jpg" />
   <link rel="apple-touch-icon" href="./logo.jpg" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1c1613" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Elysium Ops" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
@@ -492,6 +497,31 @@
           <div id="abs-action-card" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"></div>
         </div>
 
+        <!-- Pengingat Notifikasi Shift (PWA Web Push — Android & iPhone) -->
+        <div class="ely-card p-4 sm:p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-sm font-semibold">Pengingat Shift di HP (Notifikasi)</h3>
+                <span id="push-status-badge" class="ely-badge" style="color:var(--muted)">Memeriksa...</span>
+              </div>
+              <p id="push-status-desc" class="text-xs text-[var(--muted)]">Kirim notifikasi otomatis ke layar kunci HP <strong>60 menit sebelum jam shift</strong> dimulai (gratis, tanpa risiko blokir WA).</p>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button id="btn-push-enable" type="button" onclick="enablePushReminder()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium hover:opacity-90">Aktifkan Pengingat</button>
+              <button id="btn-push-test" type="button" onclick="testPushReminder()" class="hidden px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium hover:bg-[var(--secondary)]">Tes Notif</button>
+              <button id="btn-push-disable" type="button" onclick="disablePushReminder()" class="hidden px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--error)] text-xs font-medium hover:bg-[var(--secondary)]">Matikan</button>
+            </div>
+          </div>
+          <details class="text-[11px] text-[var(--muted)]">
+            <summary class="cursor-pointer font-medium text-[var(--fg)]">Cara aktifkan di iPhone &amp; Android</summary>
+            <ul class="list-disc pl-4 mt-1.5 space-y-0.5">
+              <li><strong>Android (Chrome):</strong> langsung tekan tombol <strong>Aktifkan Pengingat</strong> di atas → pilih <em>Izinkan</em>.</li>
+              <li><strong>iPhone (Safari iOS 16.4+):</strong> tekan tombol <strong>Share (kotak panah atas)</strong> → <strong>Add to Home Screen (Tambah ke Layar Utama)</strong> → buka Elysium dari ikon baru di layar utama → baru tekan <strong>Aktifkan Pengingat</strong>.</li>
+            </ul>
+          </details>
+        </div>
+
         <!-- Jadwal Shift Mingguan (Owner & Manager bisa edit; semua bisa lihat) -->
         <div class="ely-card p-4 sm:p-5 space-y-3.5">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -770,11 +800,14 @@
         return;
       }
       state.profile = prof;
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      if (urlTab) state.activeTab = urlTab;
       document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role === 'purchasing' ? 'PURCHASING & INVENTORY' : prof.role === 'staff' ? 'KARYAWAN' : prof.role.toUpperCase()}`;
       showScreen('app-screen');
       renderTabs();
       applyRoleVisibility();
       await refreshAll();
+      refreshPushStatus();
     }
 
     async function refreshAll() {
@@ -3281,6 +3314,161 @@
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
       a.download = `elysium_${kind}_${today()}.csv`;
       a.click();
+    }
+
+    // -------- PWA & WEB PUSH NOTIFICATION (Pengingat Shift 60 Menit Sebelumnya) --------
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    function isIosDevice() {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    }
+    function isStandalonePwa() {
+      return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    async function ensureSwRegistered() {
+      if (!('serviceWorker' in navigator)) return null;
+      return navigator.serviceWorker.register('./sw.js', { scope: '/' });
+    }
+
+    async function refreshPushStatus() {
+      const badge = document.getElementById('push-status-badge');
+      const desc = document.getElementById('push-status-desc');
+      const btnOn = document.getElementById('btn-push-enable');
+      const btnTest = document.getElementById('btn-push-test');
+      const btnOff = document.getElementById('btn-push-disable');
+      if (!badge || !btnOn) return;
+
+      const setUi = (label, color, showOn, showTest, showOff, msg) => {
+        badge.textContent = label;
+        badge.style.color = color;
+        btnOn.classList.toggle('hidden', !showOn);
+        btnTest.classList.toggle('hidden', !showTest);
+        btnOff.classList.toggle('hidden', !showOff);
+        if (msg && desc) desc.innerHTML = msg;
+      };
+
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        if (isIosDevice() && !isStandalonePwa()) {
+          return setUi('iPhone: Tambah ke Layar Utama', 'var(--warning)', false, false, false,
+            'Di iPhone, tekan ikon <strong>Share → Add to Home Screen</strong> dulu, lalu buka Elysium dari ikon tersebut untuk mengaktifkan notifikasi.');
+        }
+        return setUi('Tidak didukung', 'var(--muted)', false, false, false,
+          'Browser ini belum mendukung notifikasi push. Gunakan Chrome (Android) atau Safari iOS 16.4+ (Layar Utama).');
+      }
+
+      if (!cfg?.VAPID_PUBLIC_KEY) {
+        return setUi('Menunggu Setup VAPID', 'var(--warning)', false, false, false,
+          'Pengingat otomatis belum diaktifkan admin (isi <code>VAPID_PUBLIC_KEY</code> di <code>config.js</code> &amp; deploy Edge Function <code>shift-reminder</code>).');
+      }
+
+      try {
+        const reg = await ensureSwRegistered();
+        const sub = await reg?.pushManager?.getSubscription();
+        if (sub && Notification.permission === 'granted') {
+          setUi('Aktif di HP ini', 'var(--success)', false, true, true,
+            'Notifikasi pengingat akan masuk ke layar kunci HP <strong>60 menit sebelum jam shift</strong> dimulai.');
+        } else if (Notification.permission === 'denied') {
+          setUi('Diblokir Browser', 'var(--error)', false, false, false,
+            'Izin notifikasi diblokir. Aktifkan lagi lewat pengaturan izin situs di browser/HP kamu.');
+        } else {
+          setUi('Belum aktif', 'var(--muted)', true, false, false,
+            'Tekan <strong>Aktifkan Pengingat</strong> untuk menerima notif <strong>60 menit sebelum jam shift</strong> di HP ini.');
+        }
+      } catch (err) {
+        setUi('Belum siap', 'var(--muted)', true, false, false, err.message);
+      }
+    }
+
+    async function enablePushReminder() {
+      try {
+        if (isIosDevice() && !isStandalonePwa()) {
+          return toast('Di iPhone, tambahkan dulu ke Layar Utama (Share → Add to Home Screen), lalu buka lewat ikon Elysium.', true);
+        }
+        if (!cfg?.VAPID_PUBLIC_KEY) {
+          return toast('Admin belum mengisi VAPID_PUBLIC_KEY di config.js', true);
+        }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          await refreshPushStatus();
+          return toast('Izin notifikasi belum diberikan', true);
+        }
+        const reg = await ensureSwRegistered();
+        await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cfg.VAPID_PUBLIC_KEY)
+        });
+        const j = sub.toJSON();
+        const { error } = await sb.from('push_subscriptions').upsert({
+          user_id: state.profile.id,
+          endpoint: j.endpoint,
+          p256dh: j.keys?.p256dh || '',
+          auth: j.keys?.auth || '',
+          user_agent: navigator.userAgent.slice(0, 200),
+          aktif: true,
+          diperbarui_pada: new Date().toISOString()
+        }, { onConflict: 'endpoint' });
+        if (error) throw error;
+        toast('Pengingat shift berhasil diaktifkan di HP ini!');
+        await refreshPushStatus();
+      } catch (err) {
+        toast('Gagal mengaktifkan notifikasi: ' + err.message, true);
+      }
+    }
+
+    async function disablePushReminder() {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        const sub = await reg?.pushManager?.getSubscription();
+        if (sub) {
+          await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+          await sub.unsubscribe();
+        }
+        toast('Pengingat shift dimatikan di HP ini');
+        await refreshPushStatus();
+      } catch (err) { toast('Gagal mematikan notifikasi: ' + err.message, true); }
+    }
+
+    async function testPushReminder() {
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        const res = await fetch(`${cfg.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/shift-reminder`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session?.access_token || ''}`
+          },
+          body: JSON.stringify({ mode: 'test' })
+        });
+        if (res.ok) {
+          const j = await res.json();
+          if (j.sent > 0) return toast('Tes notifikasi server terkirim! Cek layar notif HP kamu.');
+        }
+        // Fallback notif lokal SW jika Edge Function belum selesai di-deploy
+        const reg = await ensureSwRegistered();
+        if (reg && Notification.permission === 'granted') {
+          await reg.showNotification('Tes Pengingat Lokal — Elysium', {
+            body: 'Izin notif HP aktif! (Deploy Edge Function shift-reminder agar notif otomatis H-60 jalan dari server.)',
+            icon: '/logo.jpg',
+            badge: '/logo.jpg',
+            data: { url: '/?tab=absensi' }
+          });
+          return toast('Tes notif lokal muncul! (Server cron belum aktif)');
+        }
+        toast('Edge Function shift-reminder belum merespons', true);
+      } catch (err) { toast('Tes notif gagal: ' + err.message, true); }
+    }
+
+    if ('serviceWorker' in navigator && isConfigured) {
+      window.addEventListener('load', () => { ensureSwRegistered().catch(() => {}); });
     }
 
     if (!isConfigured) {
