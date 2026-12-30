@@ -125,7 +125,7 @@
             <label class="block text-xs text-[var(--muted)] mb-1">Divisi / Posisi</label>
             <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
               <option value="staff">Karyawan / Staff (Jadwal Shift &amp; Absensi Saja)</option>
-              <option value="purchasing">Purchasing &amp; Inventory (Stok, Mutasi &amp; Terima Barang)</option>
+              <option value="purchasing">Purchasing &amp; Inventory (Stok, Mutasi, Buat PO, WA Supplier &amp; Terima Barang)</option>
               <option value="manager">Manager (Pembelian, PO, WA Supplier, Kas, Karyawan &amp; Shift)</option>
             </select>
             <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
@@ -191,7 +191,7 @@
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button data-role="owner,manager,purchasing" onclick="openMovModal()" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">+ Catat Mutasi</button>
             <button data-role="owner,manager,purchasing" onclick="openOpnameModal()" class="px-3 py-2 rounded-lg border border-[var(--warning)] text-[var(--warning)] text-xs font-medium hover:bg-[var(--secondary)]">Opname Cepat</button>
-            <button data-role="owner,manager" onclick="openPoModal()" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium hover:opacity-90">+ Buat PO</button>
+            <button data-role="owner,manager,purchasing" onclick="openPoModal()" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium hover:opacity-90">+ Buat PO</button>
             <button data-role="owner,manager" onclick="openKasModal('KELUAR')" class="px-3 py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium hover:bg-[var(--secondary)]">+ Kas Keluar</button>
             <button data-role="owner,manager" onclick="openOwnerWaReport()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-white shadow-sm hover:opacity-90" style="background:#1f9d55">Kirim Laporan WA Owner</button>
           </div>
@@ -295,7 +295,7 @@
             <h2 class="text-sm sm:text-base font-semibold">Purchase Order (PO)</h2>
             <div class="flex gap-2">
               <button onclick="exportCsv('pembelian')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Export CSV</button>
-              <button data-role="owner,manager" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
+              <button data-role="owner,manager,purchasing" onclick="openPoModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Buat PO</button>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -577,7 +577,7 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + hapus + gaji/rekening + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, biodata karyawan, jadwal &amp; Audit Log · <strong>Purchasing &amp; Inventory</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
+              <strong>Owner</strong>: akses penuh + hapus + gaji/rekening + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, biodata karyawan, jadwal &amp; Audit Log · <strong>Purchasing &amp; Inventory</strong>: stok, mutasi, buat PO, WA supplier &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
             </p>
           </div>
           <div class="overflow-x-auto">
@@ -1154,7 +1154,8 @@
           <div class="text-[var(--muted)]">${esc(s.kontak_nama)} · ${esc(s.no_telepon)}</div>
           <div class="text-[var(--muted)]">Termin ${s.termin_bayar_hari} hr · Lead time ${s.lead_time_hari} hr</div>
           <div class="pt-1.5 flex flex-wrap gap-1.5">
-            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openWaSup('${s.supplier_id}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:#1f9d55">Chat WA</button><button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button>` : ''}
+            ${['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="openWaSup('${s.supplier_id}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:#1f9d55">Chat WA</button>` : ''}
+            ${['owner','manager'].includes(state.profile.role) ? `<button onclick="openSupModal('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">Edit</button>` : ''}
             ${state.profile.role==='owner' ? `<button onclick="delSup('${s.supplier_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--error)]">Hapus</button>` : ''}
           </div>
         </div>`).join('');
@@ -1171,7 +1172,8 @@
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             ${p.bukti_terima_url ? `<button onclick="viewNota('${esc(p.bukti_terima_url)}','Bukti Terima ${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Nota</button>` : ''}
             <button onclick="printPoPdf('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">PDF</button>
-            ${['owner','manager'].includes(state.profile.role) && p.status !== 'Batal' ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button><button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
+            ${['owner','manager','purchasing'].includes(state.profile.role) && p.status !== 'Batal' ? `<button onclick="openPoWaModal('${p.po_id}')" class="px-2 py-1 rounded font-medium text-white" style="background:#1f9d55">Kirim WA</button>` : ''}
+            ${['owner','manager'].includes(state.profile.role) && p.status !== 'Batal' ? `<button onclick="payPoToKas('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Catat Bayar</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager','purchasing'].includes(state.profile.role) ? `<button onclick="terimaPo('${p.po_id}')" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-fg)]">Terima Barang</button>` : ''}
             ${p.status==='Menunggu' && ['owner','manager'].includes(state.profile.role) ? `<button onclick="batalPo('${p.po_id}')" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]">Batal</button>` : ''}
           </td>
