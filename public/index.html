@@ -125,7 +125,7 @@
             <label class="block text-xs text-[var(--muted)] mb-1">Divisi / Posisi</label>
             <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
               <option value="staff">Karyawan / Staff (Jadwal Shift &amp; Absensi Saja)</option>
-              <option value="purchasing">Bagian Gudang (Stok, Mutasi &amp; Terima Barang)</option>
+              <option value="purchasing">Purchasing &amp; Inventory (Stok, Mutasi &amp; Terima Barang)</option>
               <option value="manager">Manager (Pembelian, PO, WA Supplier, Kas, Karyawan &amp; Shift)</option>
             </select>
             <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
@@ -439,7 +439,7 @@
             <input id="kry-search" type="search" placeholder="Cari nama, no HP, alamat, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
             <select id="kry-divisi" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
               <option value="">Semua Divisi</option>
-              <option>Owner</option><option>Manager</option><option>Gudang</option>
+              <option>Owner</option><option>Manager</option><option>Purchasing &amp; Inventory</option>
               <option>Barista</option><option>Kitchen</option><option>Server</option>
               <option>Kasir</option><option>Cleaning</option><option>Lainnya</option>
             </select>
@@ -577,7 +577,7 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + hapus + gaji/rekening + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, biodata karyawan, jadwal &amp; Audit Log · <strong>Gudang</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
+              <strong>Owner</strong>: akses penuh + hapus + gaji/rekening + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, biodata karyawan, jadwal &amp; Audit Log · <strong>Purchasing &amp; Inventory</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
             </p>
           </div>
           <div class="overflow-x-auto">
@@ -761,7 +761,7 @@
         showScreen('pending-screen');
         return;
       }
-      const roleLabel = r => ({ staff: 'Karyawan', purchasing: 'Gudang', manager: 'Manager', owner: 'Owner', pending: 'Menunggu' }[r] || '—');
+      const roleLabel = r => ({ staff: 'Karyawan', purchasing: 'Purchasing & Inventory', manager: 'Manager', owner: 'Owner', pending: 'Menunggu' }[r] || '—');
       if (!prof || !prof.aktif || prof.role === 'pending') {
         document.getElementById('pending-msg').textContent = prof && !prof.aktif
           ? 'Akun kamu sedang dinonaktifkan oleh Owner.'
@@ -770,7 +770,7 @@
         return;
       }
       state.profile = prof;
-      document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role === 'purchasing' ? 'GUDANG' : prof.role === 'staff' ? 'KARYAWAN' : prof.role.toUpperCase()}`;
+      document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role === 'purchasing' ? 'PURCHASING & INVENTORY' : prof.role === 'staff' ? 'KARYAWAN' : prof.role.toUpperCase()}`;
       showScreen('app-screen');
       renderTabs();
       applyRoleVisibility();
@@ -943,7 +943,7 @@
     document.getElementById('stok-search').addEventListener('input', renderStok);
 
     function getMovUserLabel(uid) {
-      const disp = r => r === 'purchasing' ? 'Gudang' : r;
+      const disp = r => r === 'purchasing' ? 'Purchasing & Inventory' : r;
       if (!uid) return 'Data Awal / Sistem';
       if (state.profile && uid === state.profile.id) {
         return `${state.profile.nama_lengkap || state.profile.email} (${disp(state.profile.role)})`;
@@ -1624,7 +1624,7 @@
       a.click();
     }
 
-    const KRY_DIVISI_OPTS = ['Owner','Manager','Gudang','Barista','Kitchen','Server','Kasir','Cleaning','Lainnya'];
+    const KRY_DIVISI_OPTS = ['Owner','Manager','Purchasing & Inventory','Barista','Kitchen','Server','Kasir','Cleaning','Lainnya'];
     const KRY_STATUS_OPTS = ['Tetap','Kontrak','Casual','Training','Nonaktif'];
     const KRY_STATUS_STYLE = {
       Tetap:    'color:var(--success)',
@@ -1721,7 +1721,7 @@
 
     function roleDimintaLabel(r) {
       if (r === 'manager') return '<span class="ely-badge" style="color:var(--primary)">Manager</span>';
-      if (r === 'purchasing') return '<span class="ely-badge" style="color:var(--warning)">Gudang</span>';
+      if (r === 'purchasing') return '<span class="ely-badge" style="color:var(--warning)">Purchasing &amp; Inventory</span>';
       if (r === 'staff') return '<span class="ely-badge" style="color:var(--muted)">Karyawan</span>';
       return '<span class="text-[var(--muted)]">—</span>';
     }
@@ -1732,7 +1732,7 @@
           <td class="py-2 pr-2 font-medium">${esc(p.nama_lengkap)}</td>
           <td class="py-2 px-2 text-[var(--muted)]">${esc(p.email)}</td>
           <td class="py-2 px-2 whitespace-nowrap">${roleDimintaLabel(p.role_diminta)}</td>
-          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','staff','purchasing','manager','owner'].map(r => `<option value="${r}" ${p.role===r?'selected':''}>${r==='purchasing'?'gudang':r==='staff'?'karyawan':r}</option>`).join('')}</select></td>
+          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','staff','purchasing','manager','owner'].map(r => `<option value="${r}" ${p.role===r?'selected':''}>${r==='purchasing'?'Purchasing & Inventory':r==='staff'?'karyawan':r}</option>`).join('')}</select></td>
           <td class="py-2 px-2 text-center"><input id="aktif-${p.id}" type="checkbox" ${p.aktif?'checked':''} /></td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             ${p.role === 'pending' && p.role_diminta ? `<button onclick="approveRole('${p.id}','${p.role_diminta}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:var(--success)">Setujui</button>` : ''}
@@ -1744,7 +1744,7 @@
     async function approveRole(id, role) {
       const { error } = await sb.from('profiles').update({ role, aktif: true }).eq('id', id);
       if (error) return toast(error.message, true);
-      toast(`Karyawan disetujui sebagai ${role === 'purchasing' ? 'Gudang' : role === 'staff' ? 'Karyawan' : role}`); refreshAll();
+      toast(`Karyawan disetujui sebagai ${role === 'purchasing' ? 'Purchasing & Inventory' : role === 'staff' ? 'Karyawan' : role}`); refreshAll();
     }
 
     async function saveRole(id) {
@@ -1948,7 +1948,7 @@
               : `<span class="inline-block w-full px-1.5 py-1 rounded-md border text-[11px] font-medium" style="${sty}">${sh || '—'}</span>`}
           </td>`;
         }).join('');
-        return `<tr><td class="py-2 pr-2 font-medium whitespace-nowrap">${esc(st.nama_lengkap)}<div class="text-[10px] text-[var(--muted)]">${st.role==='purchasing'?'Gudang':st.role==='staff'?'Karyawan':st.role}</div></td>${cells}<td class="py-2 pl-2 text-right font-mono font-semibold">${countWork}h</td></tr>`;
+        return `<tr><td class="py-2 pr-2 font-medium whitespace-nowrap">${esc(st.nama_lengkap)}<div class="text-[10px] text-[var(--muted)]">${st.role==='purchasing'?'Purchasing & Inventory':st.role==='staff'?'Karyawan':st.role}</div></td>${cells}<td class="py-2 pl-2 text-right font-mono font-semibold">${countWork}h</td></tr>`;
       }).join('') || `<tr><td colspan="9" class="py-6 text-center text-[var(--muted)]">Belum ada karyawan aktif.</td></tr>`;
 
       // Cek shift kosong (Sen-Jum: Pagi/Siang/Malam; Sab/Min/Tgl Merah: Long Pagi/Long Malam)
