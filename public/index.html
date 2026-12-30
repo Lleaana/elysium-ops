@@ -3440,17 +3440,19 @@
     async function testPushReminder() {
       try {
         const { data: { session } } = await sb.auth.getSession();
-        const res = await fetch(`${cfg.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/shift-reminder`, {
+        const res = await fetch(`${cfg.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/shift-reminder-`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'apikey': cfg.SUPABASE_ANON_KEY,
             'Authorization': `Bearer ${session?.access_token || ''}`
           },
           body: JSON.stringify({ mode: 'test' })
         });
-        if (res.ok) {
-          const j = await res.json();
-          if (j.sent > 0) return toast('Tes notifikasi server terkirim! Cek layar notif HP kamu.');
+        const j = await res.json().catch(() => ({}));
+        if (res.ok && j.sent > 0) return toast('Tes notifikasi server terkirim! Cek layar notif HP kamu.');
+        if (j.error || (j.errors && j.errors.length)) {
+          return toast('Error server push: ' + (j.error || j.errors[0]), true);
         }
         // Fallback notif lokal SW jika Edge Function belum selesai di-deploy
         const reg = await ensureSwRegistered();
