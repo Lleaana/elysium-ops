@@ -124,8 +124,9 @@
           <div>
             <label class="block text-xs text-[var(--muted)] mb-1">Divisi / Posisi</label>
             <select name="role_diminta" class="w-full px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
-              <option value="manager">Manager (Pembelian, PO, WA Supplier, Pelanggan &amp; Audit Log)</option>
+              <option value="staff">Karyawan / Staff (Jadwal Shift &amp; Absensi Saja)</option>
               <option value="purchasing">Bagian Gudang (Stok, Mutasi &amp; Terima Barang)</option>
+              <option value="manager">Manager (Pembelian, PO, WA Supplier, Kas, Pelanggan &amp; Shift)</option>
             </select>
             <span class="block text-[11px] text-[var(--muted)] mt-1">Akun menunggu persetujuan Owner sebelum bisa masuk.</span>
           </div>
@@ -437,6 +438,91 @@
         </div>
       </section>
 
+      <!-- Jadwal 3 Shift (24 Jam) & Absensi -->
+      <section id="tab-absensi" class="tab-panel hidden space-y-4">
+        <!-- Kartu Absen Masuk / Pulang (semua user aktif) -->
+        <div class="ely-card p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold">Absensi Online (24 Jam · 3 Shift)</h2>
+              <p class="text-xs text-[var(--muted)]">Waktu dicatat otomatis oleh <strong>jam server WIB</strong> — tidak bisa diubah dari jam HP.</p>
+            </div>
+            <div class="text-right">
+              <div id="abs-live-clock" class="text-lg sm:text-2xl font-mono font-semibold tabular-nums" style="color:var(--primary)">--:--:-- WIB</div>
+              <div id="abs-today-jadwal" class="text-xs text-[var(--muted)]">Jadwal hari ini: —</div>
+            </div>
+          </div>
+
+          <div id="abs-not-ready" class="hidden p-3 rounded-lg border text-xs" style="border-color:var(--warning);color:var(--warning)">
+            Modul Jadwal &amp; Absensi belum diaktifkan di Supabase. Jalankan file <strong><code>supabase/05_absensi_shift.sql</code></strong> di SQL Editor, lalu tekan Refresh.
+          </div>
+
+          <div id="abs-action-card" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"></div>
+        </div>
+
+        <!-- Jadwal Shift Mingguan (Owner & Manager bisa edit; semua bisa lihat) -->
+        <div class="ely-card p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-semibold">Jadwal Shift Mingguan (Senin – Minggu)</h3>
+              <p id="abs-shift-legend" class="text-xs text-[var(--muted)]">Pagi 06:00–15:00 · Siang 14:00–23:00 · Malam 22:00–07:00</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="shiftJadwalWeek(-7)" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">&lsaquo; Lalu</button>
+              <button onclick="setJadwalThisWeek()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Minggu Ini</button>
+              <button onclick="shiftJadwalWeek(7)" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs">Depan &rsaquo;</button>
+            </div>
+          </div>
+
+          <div data-role="owner,manager" class="flex flex-wrap gap-2">
+            <button onclick="openAutoJadwalModal()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium hover:opacity-90">Generate Otomatis</button>
+            <button onclick="copyLastWeekJadwal()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">Salin Minggu Lalu</button>
+            <button onclick="openTanggalMerahModal()" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] text-xs font-medium hover:bg-[var(--secondary)]">Tanggal Merah</button>
+            <button onclick="openJadwalWaModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-white hover:opacity-90" style="background:#1f9d55">Kirim Jadwal ke WA Grup</button>
+            <button onclick="openShiftSettingsModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium hover:bg-[var(--secondary)]">Atur Jam Shift &amp; GPS</button>
+          </div>
+
+          <div id="jadwal-gap-alert" class="hidden"></div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead id="jadwal-thead"></thead>
+              <tbody id="jadwal-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+          <p data-role="owner,manager" class="text-[11px] text-[var(--muted)]">Tip: klik kotak hari pada nama karyawan untuk mengubah shift (Pagi / Siang / Malam / Casual / Libur / Izin).</p>
+        </div>
+
+        <!-- Rekap Kehadiran & Riwayat Absensi -->
+        <div class="ely-card p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-semibold">Rekap Kehadiran &amp; Jam Kerja</h3>
+              <p class="text-xs text-[var(--muted)]">Membantu perhitungan hari masuk &amp; <strong>Gaji Casual / Lembur</strong> mingguan.</p>
+            </div>
+            <button data-role="owner,manager" onclick="exportAbsenCsv()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium">Export Absensi CSV</button>
+          </div>
+          <div data-role="owner,manager" id="abs-recap-wrap" class="overflow-x-auto"></div>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="sticky top-0 bg-[var(--card)]">
+                <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+                  <th class="py-2 pr-2">Tgl / ID</th>
+                  <th class="py-2 px-2">Karyawan</th>
+                  <th class="py-2 px-2">Shift</th>
+                  <th class="py-2 px-2">Masuk / Pulang</th>
+                  <th class="py-2 px-2 text-right">Durasi</th>
+                  <th class="py-2 px-2 text-center">Status</th>
+                  <th class="py-2 px-2 text-center">Selfie / GPS</th>
+                  <th class="py-2 pl-2 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="abs-tbody" class="divide-y divide-[var(--card-border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- Audit Log (Owner only) -->
       <section id="tab-audit" class="tab-panel hidden space-y-4">
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3">
@@ -459,7 +545,7 @@
           <div>
             <h2 class="text-sm sm:text-base font-semibold">Kelola Karyawan &amp; Hak Akses</h2>
             <p class="text-xs text-[var(--muted)]">
-              <strong>Owner</strong>: akses penuh + hapus data + Tim &amp; Role · <strong>Manager</strong>: pembelian, supplier, buat PO, kirim WA, pelanggan &amp; pantau Audit Log · <strong>Gudang</strong>: cek stok, mutasi &amp; terima barang.
+              <strong>Owner</strong>: akses penuh + hapus + Tim &amp; Role · <strong>Manager</strong>: pembelian, PO, WA, kas, pelanggan, jadwal &amp; Audit Log · <strong>Gudang</strong>: stok, mutasi &amp; terima barang · <strong>Karyawan (staff)</strong>: hanya Jadwal &amp; Absensi.
             </p>
           </div>
           <div class="overflow-x-auto">
@@ -494,6 +580,7 @@
     let authMode = 'login';
     const state = {
       profile: null, bahan: [], suppliers: [], pembelian: [], pergerakan: [], pelanggan: [], kas: [], kasReady: true, kasMonthly: [], kasSaldoServer: null,
+      shiftCfg: [], lokasiCfg: null, tanggalMerah: [], jadwal: [], absensi: [], absenReady: true, jadwalWeekStart: '',
       audit: [], profiles: [], staffNames: [], stokFilter: 'Semua', movBahan: 'ALL', movType: 'Semua',
       kasWeekStart: '', kasShowAll: false, kasTipe: 'Semua', kasStatus: 'Semua',
       activeTab: 'ringkasan'
@@ -556,7 +643,7 @@
       try {
         if (authMode === 'signup') {
           const nama = fd.get('nama_lengkap').trim();
-          const role_diminta = fd.get('role_diminta') || 'purchasing';
+          const role_diminta = fd.get('role_diminta') || 'staff';
           const { error } = await sb.auth.signUp({ email, password, options: { data: { nama_lengkap: nama, role_diminta } } });
           if (error) throw error;
           toast('Akun berhasil dibuat! Menunggu persetujuan Owner.');
@@ -590,6 +677,7 @@
         { id: 'stok', label: 'Manajemen Stok', roles: ['owner','manager','purchasing'] },
         { id: 'supplier', label: 'Supplier & PO', roles: ['owner','manager','purchasing'] },
         { id: 'kas', label: 'Kas & Modal', roles: ['owner','manager'] },
+        { id: 'absensi', label: 'Jadwal & Absensi', roles: ['owner','manager','purchasing','staff'] },
         { id: 'pelanggan', label: 'Data Pelanggan', roles: ['owner','manager'] },
         { id: 'audit', label: 'Audit Log', roles: ['owner','manager'] },
         { id: 'tim', label: pendingCnt > 0 ? `Tim & Role <span class="ml-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold text-white" style="background:var(--warning)">${pendingCnt}</span>` : 'Tim & Role', roles: ['owner'] }
@@ -641,7 +729,7 @@
         showScreen('pending-screen');
         return;
       }
-      const roleLabel = r => ({ purchasing: 'Gudang', manager: 'Manager', owner: 'Owner', pending: 'Menunggu' }[r] || '—');
+      const roleLabel = r => ({ staff: 'Karyawan', purchasing: 'Gudang', manager: 'Manager', owner: 'Owner', pending: 'Menunggu' }[r] || '—');
       if (!prof || !prof.aktif || prof.role === 'pending') {
         document.getElementById('pending-msg').textContent = prof && !prof.aktif
           ? 'Akun kamu sedang dinonaktifkan oleh Owner.'
@@ -650,7 +738,7 @@
         return;
       }
       state.profile = prof;
-      document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role === 'purchasing' ? 'GUDANG' : prof.role.toUpperCase()}`;
+      document.getElementById('user-badge').textContent = `${prof.nama_lengkap || prof.email} · ${prof.role === 'purchasing' ? 'GUDANG' : prof.role === 'staff' ? 'KARYAWAN' : prof.role.toUpperCase()}`;
       showScreen('app-screen');
       renderTabs();
       applyRoleVisibility();
@@ -660,26 +748,46 @@
     async function refreshAll() {
       const r = state.profile.role;
       try {
-        const [bRes, mRes, sRes] = await Promise.all([
-          sb.from('v_stok_akhir').select('*').order('bahan_id'),
-          sb.from('pergerakan_stok').select('*, bahan_baku(nama_bahan)').order('tanggal', { ascending: false }).order('log_id', { ascending: false }).limit(300),
-          sb.from('suppliers').select('*').order('supplier_id')
+        // Selalu muat data Jadwal & Absensi untuk semua role aktif
+        const [shRes, lokRes, tmRes, jdwRes, absRes, snAllRes] = await Promise.all([
+          sb.from('pengaturan_shift').select('*').order('urutan'),
+          sb.from('pengaturan_lokasi').select('*').eq('id', 1).maybeSingle(),
+          sb.from('tanggal_merah').select('*').order('tanggal'),
+          sb.from('jadwal_shift_web').select('*').order('tanggal', { ascending: false }).limit(600),
+          sb.from('absensi').select('*').order('waktu_masuk', { ascending: false }).limit(300),
+          sb.rpc('get_staff_names')
         ]);
-        state.bahan = bRes.data || [];
-        state.pergerakan = mRes.data || [];
-        state.suppliers = sRes.data || [];
+        if (shRes.error) {
+          state.absenReady = false;
+        } else {
+          state.absenReady = true;
+          state.shiftCfg = shRes.data || [];
+          state.lokasiCfg = lokRes.data || null;
+          state.tanggalMerah = tmRes.error ? [] : (tmRes.data || []);
+          state.jadwal = jdwRes.data || [];
+          state.absensi = absRes.data || [];
+          if (!snAllRes.error) state.staffNames = snAllRes.data || [];
+        }
 
-        if (['owner','manager','purchasing'].includes(r)) {
-          const { data } = await sb.from('pembelian').select('*, suppliers(nama_supplier)').order('tanggal_order', { ascending: false }).order('po_id', { ascending: false }).limit(100);
-          state.pembelian = data || [];
+        if (r !== 'staff') {
+          const [bRes, mRes, sRes] = await Promise.all([
+            sb.from('v_stok_akhir').select('*').order('bahan_id'),
+            sb.from('pergerakan_stok').select('*, bahan_baku(nama_bahan)').order('tanggal', { ascending: false }).order('log_id', { ascending: false }).limit(300),
+            sb.from('suppliers').select('*').order('supplier_id')
+          ]);
+          state.bahan = bRes.data || [];
+          state.pergerakan = mRes.data || [];
+          state.suppliers = sRes.data || [];
+
+          const { data: poData } = await sb.from('pembelian').select('*, suppliers(nama_supplier)').order('tanggal_order', { ascending: false }).order('po_id', { ascending: false }).limit(100);
+          state.pembelian = poData || [];
         }
         if (['owner','manager'].includes(r)) {
-          const [plgRes, aRes, kRes, mthRes, snRes] = await Promise.all([
+          const [plgRes, aRes, kRes, mthRes] = await Promise.all([
             sb.from('pelanggan').select('*').order('total_belanja', { ascending: false }),
             sb.from('audit_log').select('*').order('waktu', { ascending: false }).limit(100),
             sb.from('kas_transaksi').select('*, suppliers(nama_supplier)').order('tanggal', { ascending: false }).order('kas_id', { ascending: false }).limit(5000),
-            sb.from('v_ringkasan_kas_bulanan').select('*').order('bulan', { ascending: false }).limit(24),
-            sb.rpc('get_staff_names')
+            sb.from('v_ringkasan_kas_bulanan').select('*').order('bulan', { ascending: false }).limit(24)
           ]);
           state.pelanggan = plgRes.data || [];
           state.audit = aRes.data || [];
@@ -691,14 +799,16 @@
             state.kas = kRes.data || [];
           }
           state.kasMonthly = mthRes.error ? [] : (mthRes.data || []);
-          state.staffNames = snRes.error ? [] : (snRes.data || []);
         }
         if (r === 'owner') {
           const { data } = await sb.from('profiles').select('*').order('dibuat_pada', { ascending: true });
           state.profiles = data || [];
         }
 
-        renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderKas(); renderPlg(); renderAudit(); renderTim();
+        if (r !== 'staff') {
+          renderSummary(); renderStok(); renderMov(); renderSup(); renderPo(); renderKas(); renderPlg(); renderAudit(); renderTim();
+        }
+        renderAbsensi();
         renderTabs();
         applyRoleVisibility();
       } catch (err) { toast(err.message, true); }
@@ -1461,8 +1571,9 @@
     }
 
     function roleDimintaLabel(r) {
-      if (r === 'manager') return '<span class="px-1.5 py-0.5 rounded border text-[11px]" style="color:var(--primary);border-color:var(--primary)">Manager</span>';
-      if (r === 'purchasing') return '<span class="px-1.5 py-0.5 rounded border text-[11px]" style="color:var(--warning);border-color:var(--warning)">Gudang</span>';
+      if (r === 'manager') return '<span class="ely-badge" style="color:var(--primary)">Manager</span>';
+      if (r === 'purchasing') return '<span class="ely-badge" style="color:var(--warning)">Gudang</span>';
+      if (r === 'staff') return '<span class="ely-badge" style="color:var(--muted)">Karyawan</span>';
       return '<span class="text-[var(--muted)]">—</span>';
     }
 
@@ -1472,7 +1583,7 @@
           <td class="py-2 pr-2 font-medium">${esc(p.nama_lengkap)}</td>
           <td class="py-2 px-2 text-[var(--muted)]">${esc(p.email)}</td>
           <td class="py-2 px-2 whitespace-nowrap">${roleDimintaLabel(p.role_diminta)}</td>
-          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','purchasing','manager','owner'].map(r => `<option value="${r}" ${p.role===r?'selected':''}>${r==='purchasing'?'gudang':r}</option>`).join('')}</select></td>
+          <td class="py-2 px-2"><select id="role-${p.id}" class="${inp} py-1">${['pending','staff','purchasing','manager','owner'].map(r => `<option value="${r}" ${p.role===r?'selected':''}>${r==='purchasing'?'gudang':r==='staff'?'karyawan':r}</option>`).join('')}</select></td>
           <td class="py-2 px-2 text-center"><input id="aktif-${p.id}" type="checkbox" ${p.aktif?'checked':''} /></td>
           <td class="py-2 pl-2 text-right whitespace-nowrap space-x-1">
             ${p.role === 'pending' && p.role_diminta ? `<button onclick="approveRole('${p.id}','${p.role_diminta}')" class="px-2.5 py-1 rounded font-medium text-white" style="background:var(--success)">Setujui</button>` : ''}
@@ -1484,7 +1595,7 @@
     async function approveRole(id, role) {
       const { error } = await sb.from('profiles').update({ role, aktif: true }).eq('id', id);
       if (error) return toast(error.message, true);
-      toast(`Karyawan disetujui sebagai ${role === 'purchasing' ? 'Gudang' : role}`); refreshAll();
+      toast(`Karyawan disetujui sebagai ${role === 'purchasing' ? 'Gudang' : role === 'staff' ? 'Karyawan' : role}`); refreshAll();
     }
 
     async function saveRole(id) {
@@ -1499,6 +1610,618 @@
       const { data, error } = await sb.rpc('generate_next_id', { p_table: tbl, p_col: col, p_prefix: prefix, p_width: width });
       if (error) throw error;
       return data;
+    }
+
+    // -------- JADWAL 3 SHIFT (24 JAM) & ABSENSI ONLINE --------
+    const SHIFT_COLORS = {
+      Pagi:         'color:#1d7a4d;border-color:#1d7a4d;background:rgba(29,122,77,0.1)',
+      Siang:        'color:#b36a0d;border-color:#b36a0d;background:rgba(179,106,13,0.1)',
+      Malam:        'color:#4a5ec9;border-color:#4a5ec9;background:rgba(74,94,201,0.12)',
+      'Long Pagi':  'color:#0f766e;border-color:#0f766e;background:rgba(15,118,110,0.14)',
+      'Long Malam': 'color:#7c3aed;border-color:#7c3aed;background:rgba(124,58,237,0.14)',
+      Casual:       'color:#6f4226;border-color:#6f4226;background:rgba(111,66,38,0.1)',
+      Libur:        'color:var(--muted);border-color:var(--border);background:var(--bg)',
+      Izin:         'color:var(--error);border-color:var(--error);background:rgba(182,54,44,0.1)'
+    };
+    const DAY_SHORT = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    function isHolidayOrWeekend(isoDate) {
+      const wd = new Date(isoDate + 'T00:00:00').getDay(); // 0=Min, 6=Sab
+      if (wd === 0 || wd === 6) return { yes: true, reason: wd === 0 ? 'Minggu' : 'Sabtu' };
+      const tm = state.tanggalMerah.find(x => x.tanggal === isoDate);
+      if (tm) return { yes: true, reason: tm.keterangan || 'Tanggal Merah' };
+      return { yes: false, reason: '' };
+    }
+
+    setInterval(() => {
+      const el = document.getElementById('abs-live-clock');
+      if (!el) return;
+      el.textContent = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB';
+    }, 1000);
+
+    function ensureJadwalWeek() {
+      if (!state.jadwalWeekStart) state.jadwalWeekStart = getMondayIso(today());
+    }
+    function shiftJadwalWeek(d) { ensureJadwalWeek(); state.jadwalWeekStart = addDaysIso(state.jadwalWeekStart, d); renderAbsensi(); }
+    function setJadwalThisWeek() { state.jadwalWeekStart = getMondayIso(today()); renderAbsensi(); }
+
+    function getStaffListForShift() {
+      if (state.staffNames.length) return state.staffNames;
+      return state.profiles.filter(p => p.aktif && p.role !== 'pending').map(p => ({ id: p.id, nama_lengkap: p.nama_lengkap, role: p.role }));
+    }
+    function getNamaByUid(uid) {
+      if (uid === state.profile?.id) return state.profile.nama_lengkap || state.profile.email;
+      const p = state.staffNames.find(x => x.id === uid) || state.profiles.find(x => x.id === uid);
+      return p?.nama_lengkap || p?.email || 'Karyawan';
+    }
+    function fmtDurasi(min) {
+      if (min === null || min === undefined) return '—';
+      const h = Math.floor(min / 60), m = min % 60;
+      return `${h}j ${m}m`;
+    }
+    function fmtWib(ts) {
+      if (!ts) return '—';
+      return new Date(ts).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderAbsensi() {
+      const notReady = document.getElementById('abs-not-ready');
+      const card = document.getElementById('abs-action-card');
+      if (!card || !state.profile) return;
+      if (!state.absenReady) {
+        notReady?.classList.remove('hidden');
+        card.innerHTML = '';
+        return;
+      }
+      notReady?.classList.add('hidden');
+      ensureJadwalWeek();
+
+      const sAll = ['Pagi', 'Siang', 'Malam', 'Long Pagi', 'Long Malam'].map(n => state.shiftCfg.find(x => x.nama_shift === n)).filter(Boolean);
+      const leg = document.getElementById('abs-shift-legend');
+      if (leg && sAll.length) {
+        leg.textContent = sAll.map(s => `${s.nama_shift} ${s.jam_mulai}–${s.jam_selesai}`).join(' · ');
+      }
+
+      // 1. Kartu Absen Masuk / Pulang user login
+      const myToday = today();
+      const myJdw = state.jadwal.find(j => j.user_id === state.profile.id && j.tanggal === myToday);
+      const jdwLbl = document.getElementById('abs-today-jadwal');
+      if (jdwLbl) jdwLbl.textContent = myJdw ? `Jadwal kamu hari ini: ${myJdw.nama_shift}` : 'Jadwal hari ini: belum diatur';
+
+      const openAbs = state.absensi.find(a => a.user_id === state.profile.id && !a.waktu_pulang);
+      const gpsInfo = state.lokasiCfg?.gps_aktif
+        ? `Cek GPS aktif (radius ${state.lokasiCfg.radius_meter}m)`
+        : 'Cek GPS nonaktif (fleksibel)';
+      const selfieInfo = state.lokasiCfg?.wajib_selfie !== false ? 'Wajib foto selfie' : 'Foto selfie opsional';
+
+      if (openAbs) {
+        const durNow = Math.max(0, Math.floor((Date.now() - new Date(openAbs.waktu_masuk).getTime()) / 60000));
+        card.innerHTML = `
+          <div class="p-4 rounded-xl border space-y-2" style="border-color:var(--success);background:var(--bg)">
+            <div class="flex items-center justify-between gap-2">
+              <span class="ely-badge" style="color:var(--success)">Sedang Bekerja</span>
+              <span class="font-mono text-xs text-[var(--muted)]">${openAbs.absen_id} · Shift ${esc(openAbs.nama_shift)}</span>
+            </div>
+            <div class="text-sm font-semibold">Masuk jam ${fmtWib(openAbs.waktu_masuk)} WIB · Durasi: ${fmtDurasi(durNow)}</div>
+            <div class="text-xs text-[var(--muted)]">Status: ${esc(openAbs.status_kehadiran)}${openAbs.menit_telat ? ` (telat ${openAbs.menit_telat} mnt)` : ''}</div>
+          </div>
+          <form onsubmit="submitAbsenPulang(event)" class="space-y-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--card-border)]">
+            <div>
+              <label class="${lbl}">Foto Selfie Pulang (opsional)</label>
+              <input type="file" name="foto" accept="image/*" capture="user" class="${inp} py-1 text-xs" />
+            </div>
+            <div>
+              <label class="${lbl}">Catatan Pulang (opsional)</label>
+              <input name="catatan" placeholder="mis. Serah terima shift aman" class="${inp} text-xs" />
+            </div>
+            <button class="w-full py-2.5 rounded-lg font-semibold text-xs sm:text-sm text-white hover:opacity-90" style="background:var(--error)">Absen Pulang Sekarang</button>
+          </form>
+        `;
+      } else {
+        const lsToday = isHolidayOrWeekend(myToday).yes;
+        const defaultShift = (myJdw && !['Libur','Izin'].includes(myJdw.nama_shift)) ? myJdw.nama_shift : (lsToday ? 'Long Pagi' : 'Pagi');
+        const shiftChoices = lsToday
+          ? ['Long Pagi','Long Malam','Casual','Pagi','Siang','Malam']
+          : ['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual'];
+        card.innerHTML = `
+          <form onsubmit="submitAbsenMasuk(event)" class="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[var(--bg)] border border-[var(--card-border)]">
+            <div>
+              <label class="${lbl}">Pilih Shift ${lsToday ? '(Longshift 12 Jam)' : ''}</label>
+              <select name="shift" class="${inp}">
+                ${shiftChoices.map(n => `<option value="${n}" ${n===defaultShift?'selected':''}>${n}</option>`).join('')}
+              </select>
+              <span class="${hint}">${gpsInfo}</span>
+            </div>
+            <div>
+              <label class="${lbl}">Foto Selfie Masuk (${selfieInfo})</label>
+              <input ${state.lokasiCfg?.wajib_selfie !== false ? 'required' : ''} type="file" name="foto" accept="image/*" capture="user" class="${inp} py-1 text-xs" />
+              <span class="${hint}">Kamera depan HP otomatis aktif &amp; foto dikompres ringan.</span>
+            </div>
+            <div class="flex flex-col justify-between gap-2">
+              <div>
+                <label class="${lbl}">Catatan (opsional)</label>
+                <input name="catatan" placeholder="mis. Gantikan shift Rudi" class="${inp} text-xs" />
+              </div>
+              <button class="w-full py-2.5 rounded-lg font-semibold text-xs sm:text-sm text-white hover:opacity-90" style="background:var(--success)">Absen Masuk Sekarang</button>
+            </div>
+          </form>
+        `;
+      }
+
+      // 2. Grid Jadwal Shift Mingguan
+      const start = state.jadwalWeekStart;
+      const days = Array.from({ length: 7 }, (_, i) => addDaysIso(start, i));
+      const staff = getStaffListForShift();
+      const canEdit = ['owner', 'manager'].includes(state.profile.role);
+
+      document.getElementById('jadwal-thead').innerHTML = `
+        <tr class="border-b border-[var(--border)] text-[var(--muted)]">
+          <th class="py-2 pr-2 min-w-[140px]">Karyawan</th>
+          ${days.map((dt, i) => {
+            const hw = isHolidayOrWeekend(dt);
+            const cls = hw.yes ? 'text-[var(--error)] font-semibold' : (dt===myToday ? 'text-[var(--primary)] font-bold' : '');
+            return `<th class="py-2 px-1.5 text-center ${cls}" title="${esc(hw.reason)}">${DAY_SHORT[i]}<br/><span class="font-mono font-normal">${dt.slice(8,10)}/${dt.slice(5,7)}</span>${hw.yes ? '<br/><span class="text-[9px] px-1 rounded border" style="border-color:var(--error)">12j</span>' : ''}</th>`;
+          }).join('')}
+          <th class="py-2 pl-2 text-right">Masuk</th>
+        </tr>`;
+
+      const jdwMap = {};
+      state.jadwal.forEach(j => { jdwMap[`${j.user_id}_${j.tanggal}`] = j.nama_shift; });
+
+      document.getElementById('jadwal-tbody').innerHTML = staff.map(st => {
+        let countWork = 0;
+        const cells = days.map(dt => {
+          const sh = jdwMap[`${st.id}_${dt}`] || '';
+          if (['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual'].includes(sh)) countWork++;
+          const sty = SHIFT_COLORS[sh] || 'color:var(--muted);border-color:var(--card-border)';
+          return `<td class="py-1.5 px-1 text-center">
+            ${canEdit
+              ? `<button onclick="openPickShiftModal('${st.id}','${dt}','${sh}')" class="w-full px-1.5 py-1 rounded-md border text-[11px] font-medium hover:opacity-80" style="${sty}">${sh || '—'}</button>`
+              : `<span class="inline-block w-full px-1.5 py-1 rounded-md border text-[11px] font-medium" style="${sty}">${sh || '—'}</span>`}
+          </td>`;
+        }).join('');
+        return `<tr><td class="py-2 pr-2 font-medium whitespace-nowrap">${esc(st.nama_lengkap)}<div class="text-[10px] text-[var(--muted)]">${st.role==='purchasing'?'Gudang':st.role==='staff'?'Karyawan':st.role}</div></td>${cells}<td class="py-2 pl-2 text-right font-mono font-semibold">${countWork}h</td></tr>`;
+      }).join('') || `<tr><td colspan="9" class="py-6 text-center text-[var(--muted)]">Belum ada karyawan aktif.</td></tr>`;
+
+      // Cek shift kosong (Sen-Jum: Pagi/Siang/Malam; Sab/Min/Tgl Merah: Long Pagi/Long Malam)
+      const gaps = [];
+      days.forEach((dt, i) => {
+        const hw = isHolidayOrWeekend(dt);
+        const reqShifts = hw.yes ? ['Long Pagi','Long Malam'] : ['Pagi','Siang','Malam'];
+        reqShifts.forEach(sh => {
+          const has = staff.some(st => jdwMap[`${st.id}_${dt}`] === sh);
+          if (!has) gaps.push(`${DAY_SHORT[i]} ${dt.slice(8,10)}/${dt.slice(5,7)} (${sh})`);
+        });
+      });
+      const gapEl = document.getElementById('jadwal-gap-alert');
+      if (gapEl) {
+        if (gaps.length && canEdit && staff.length) {
+          gapEl.classList.remove('hidden');
+          gapEl.innerHTML = `<div class="p-2.5 rounded-lg border text-xs" style="border-color:var(--error);background:var(--bg);color:var(--error)"><strong>${gaps.length} slot shift kosong:</strong> ${gaps.slice(0, 6).join(', ')}${gaps.length > 6 ? `, +${gaps.length - 6} lainnya` : ''}</div>`;
+        } else {
+          gapEl.classList.add('hidden');
+        }
+      }
+
+      // 3. Rekap Kehadiran Mingguan (Owner & Manager)
+      const end = addDaysIso(start, 6);
+      const wkAbs = state.absensi.filter(a => a.tanggal >= start && a.tanggal <= end);
+      const recapEl = document.getElementById('abs-recap-wrap');
+      if (recapEl && canEdit) {
+        recapEl.innerHTML = `
+          <table class="w-full text-xs text-left border-collapse mb-2">
+            <thead><tr class="border-b border-[var(--border)] text-[var(--muted)]"><th class="py-1.5 pr-2">Karyawan (${fmtShortDate(start)}–${fmtShortDate(end)})</th><th class="py-1.5 px-2 text-right">Hadir</th><th class="py-1.5 px-2 text-right">Telat</th><th class="py-1.5 px-2 text-right">Casual</th><th class="py-1.5 pl-2 text-right">Total Jam</th></tr></thead>
+            <tbody class="divide-y divide-[var(--card-border)]">
+              ${staff.map(st => {
+                const mine = wkAbs.filter(a => a.user_id === st.id);
+                const telat = mine.filter(a => a.status_kehadiran === 'Terlambat').length;
+                const cas = mine.filter(a => a.status_kehadiran === 'Casual').length;
+                const totalMin = mine.reduce((acc, a) => acc + Number(a.durasi_menit || 0), 0);
+                return `<tr><td class="py-1.5 pr-2 font-medium">${esc(st.nama_lengkap)}</td><td class="py-1.5 px-2 text-right font-mono">${mine.length}x</td><td class="py-1.5 px-2 text-right font-mono" style="color:${telat?'var(--warning)':'var(--muted)'}">${telat}x</td><td class="py-1.5 px-2 text-right font-mono">${cas}x</td><td class="py-1.5 pl-2 text-right font-mono font-semibold">${fmtDurasi(totalMin)}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      // 4. Riwayat Detail Absensi
+      document.getElementById('abs-tbody').innerHTML = state.absensi.slice(0, 60).map(a => `
+        <tr>
+          <td class="py-2 pr-2 font-mono whitespace-nowrap"><div class="font-medium">${a.absen_id}</div><div class="text-[var(--muted)]">${a.tanggal}</div></td>
+          <td class="py-2 px-2 font-medium">${esc(getNamaByUid(a.user_id))}</td>
+          <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded border text-[11px]" style="${SHIFT_COLORS[a.nama_shift]||''}">${esc(a.nama_shift)}</span></td>
+          <td class="py-2 px-2 font-mono whitespace-nowrap">${fmtWib(a.waktu_masuk)} → ${a.waktu_pulang ? fmtWib(a.waktu_pulang) : '<span style="color:var(--success)">aktif</span>'}</td>
+          <td class="py-2 px-2 text-right font-mono">${fmtDurasi(a.durasi_menit)}</td>
+          <td class="py-2 px-2 text-center whitespace-nowrap">
+            <span class="ely-badge" style="color:${a.status_kehadiran==='Terlambat'?'var(--warning)':'var(--success)'}">${esc(a.status_kehadiran)}</span>
+            ${a.menit_telat ? `<div class="text-[10px] text-[var(--warning)] mt-0.5">+${a.menit_telat} mnt</div>` : ''}
+          </td>
+          <td class="py-2 px-2 text-center whitespace-nowrap space-x-1">
+            ${a.foto_masuk_url ? `<button onclick="viewNota('${esc(a.foto_masuk_url)}','Selfie Masuk ${a.absen_id}')" class="px-1.5 py-0.5 rounded border border-[var(--border)]">Masuk</button>` : ''}
+            ${a.foto_pulang_url ? `<button onclick="viewNota('${esc(a.foto_pulang_url)}','Selfie Pulang ${a.absen_id}')" class="px-1.5 py-0.5 rounded border border-[var(--border)]">Pulang</button>` : ''}
+            ${a.jarak_meter_masuk !== null && a.jarak_meter_masuk !== undefined ? `<div class="text-[10px] font-mono text-[var(--muted)]">${a.jarak_meter_masuk}m</div>` : ''}
+          </td>
+          <td class="py-2 pl-2 text-right">${state.profile.role==='owner' ? `<button onclick="delAbsen('${a.absen_id}')" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--error)]">Hapus</button>` : '—'}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="8" class="py-6 text-center text-[var(--muted)]">Belum ada data absensi tercatat.</td></tr>`;
+    }
+
+    async function getCurrentCoordsIfNeeded() {
+      if (!navigator.geolocation) return { lat: null, lng: null };
+      const needGps = Boolean(state.lokasiCfg?.gps_aktif);
+      return new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          err => needGps ? reject(new Error('Izin GPS diperlukan untuk absen masuk: ' + err.message)) : resolve({ lat: null, lng: null }),
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      });
+    }
+
+    async function uploadAbsenSelfie(file) {
+      if (!file || file.size === 0) return null;
+      const compressed = await compressImage(file, 960, 0.72);
+      const path = `absensi/${state.profile.id}/${Date.now()}.jpg`;
+      const { error } = await sb.storage.from('bukti-nota').upload(path, compressed, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw new Error('Gagal upload selfie: ' + error.message);
+      return path;
+    }
+
+    async function submitAbsenMasuk(e) {
+      e.preventDefault();
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const coords = await getCurrentCoordsIfNeeded();
+          const fotoUrl = await uploadAbsenSelfie(fd.get('foto'));
+          const { data, error } = await sb.rpc('absen_masuk', {
+            p_shift: fd.get('shift'),
+            p_foto_url: fotoUrl,
+            p_lat: coords.lat,
+            p_lng: coords.lng,
+            p_catatan: fd.get('catatan') || null
+          });
+          if (error) throw error;
+          toast(`Absen Masuk berhasil! Status: ${data.status}${data.menit_telat ? ` (telat ${data.menit_telat} mnt)` : ''}`);
+          await refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
+    }
+
+    async function submitAbsenPulang(e) {
+      e.preventDefault();
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const fotoUrl = await uploadAbsenSelfie(fd.get('foto'));
+          const { data, error } = await sb.rpc('absen_pulang', {
+            p_foto_url: fotoUrl,
+            p_catatan: fd.get('catatan') || null
+          });
+          if (error) throw error;
+          toast(`Absen Pulang tercatat! Durasi kerja: ${fmtDurasi(data.durasi_menit)}`);
+          await refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
+    }
+
+    async function delAbsen(id) {
+      if (!confirm(`Hapus data absensi ${id}?`)) return;
+      const { error } = await sb.from('absensi').delete().eq('absen_id', id);
+      if (error) return toast(error.message, true);
+      toast(`${id} dihapus`); refreshAll();
+    }
+
+    function openPickShiftModal(uid, tanggal, currentShift) {
+      const nama = getNamaByUid(uid);
+      const hw = isHolidayOrWeekend(tanggal);
+      const opts = hw.yes
+        ? ['Long Pagi','Long Malam','Casual','Pagi','Siang','Malam','Izin']
+        : ['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual','Libur','Izin'];
+      openModal(`Atur Shift — ${nama} (${tanggal}${hw.yes ? ' · ' + hw.reason : ''})`, `
+        ${hw.yes ? `<p class="text-xs mb-3 p-2 rounded border" style="border-color:var(--error);color:var(--error)">Aturan aktif: <strong>Tidak ada Libur</strong> di Sabtu/Minggu/Tanggal Merah — gunakan <strong>Long Pagi / Long Malam (12 jam)</strong>.</p>` : ''}
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          ${opts.map(sh => `<button onclick="setJadwalCell('${uid}','${tanggal}','${sh}')" class="py-2.5 px-3 rounded-lg border text-xs font-semibold hover:opacity-85" style="${SHIFT_COLORS[sh]}">${sh}</button>`).join('')}
+        </div>
+        ${currentShift ? `<button onclick="clearJadwalCell('${uid}','${tanggal}')" class="w-full mt-3 py-2 rounded-lg border border-[var(--border)] text-xs text-[var(--error)]">Kosongkan Slot</button>` : ''}
+      `);
+    }
+
+    // -------- GENERATE JADWAL OTOMATIS (3 Shift Sen-Jum + Longshift 12 Jam Sab/Min/Tgl Merah) --------
+    function openAutoJadwalModal() {
+      ensureJadwalWeek();
+      const start = state.jadwalWeekStart;
+      const end = addDaysIso(start, 6);
+      openModal('Generate Jadwal Otomatis (24 Jam)', `<form onsubmit="generateAutoJadwal(event)" class="space-y-3.5 text-xs">
+        <div class="p-3 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] space-y-1">
+          <div class="font-semibold">Periode: ${fmtShortDate(start)} – ${fmtShortDate(end)}</div>
+          <ul class="list-disc pl-4 text-[var(--muted)] space-y-0.5">
+            <li><strong>Senin–Jumat (hari biasa):</strong> 3 shift 9 jam (<em>Pagi / Siang / Malam</em>) + jatah <strong>1 hari Libur</strong> bergiliran.</li>
+            <li><strong>Sabtu, Minggu &amp; Tanggal Merah:</strong> <strong>TANPA Libur</strong> — otomatis <strong>Long Pagi / Long Malam (12 jam)</strong>.</li>
+            <li><strong>Anti kelelahan:</strong> yang jaga <em>Malam / Long Malam</em> tidak langsung masuk <em>Pagi / Long Pagi</em> besoknya.</li>
+          </ul>
+        </div>
+        <label class="flex items-center gap-2"><input type="checkbox" name="exclude_owner" checked /> Kecualikan akun <strong>Owner</strong> dari rotasi shift</label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Generate Sekarang</button>
+        </div>
+      </form>`);
+    }
+
+    async function generateAutoJadwal(e) {
+      e.preventDefault();
+      await withSubmitLock(e.target, async () => {
+        try {
+          const fd = new FormData(e.target);
+          const excludeOwner = Boolean(fd.get('exclude_owner'));
+          const allStaff = getStaffListForShift();
+          const pool = excludeOwner ? allStaff.filter(s => s.role !== 'owner') : allStaff;
+          if (!pool.length) throw new Error('Belum ada karyawan aktif untuk dijadwalkan');
+
+          ensureJadwalWeek();
+          const start = state.jadwalWeekStart;
+          const days = Array.from({ length: 7 }, (_, i) => addDaysIso(start, i));
+
+          // Cari daftar hari biasa (bukan Sab/Min/Tgl Merah) untuk penjatahan Libur
+          const weekdayIndices = days.map((dt, i) => isHolidayOrWeekend(dt).yes ? -1 : i).filter(i => i >= 0);
+
+          // Tetapkan 1 hari libur bergiliran di hari biasa (hanya jika jumlah staf >= 2)
+          const offDayByUid = {};
+          if (pool.length >= 2 && weekdayIndices.length > 0) {
+            pool.forEach((st, idx) => {
+              offDayByUid[st.id] = days[weekdayIndices[idx % weekdayIndices.length]];
+            });
+          }
+
+          // Hitung beban shift agar adil & lacak shift kemarin untuk anti Malam -> Pagi
+          const shiftLoad = {};
+          pool.forEach(st => { shiftLoad[st.id] = { Pagi: 0, Siang: 0, Malam: 0, 'Long Pagi': 0, 'Long Malam': 0 }; });
+
+          const prevDate = addDaysIso(start, -1);
+          const lastShift = {};
+          state.jadwal.filter(j => j.tanggal === prevDate).forEach(j => { lastShift[j.user_id] = j.nama_shift; });
+
+          const rows = [];
+          days.forEach(dt => {
+            const hw = isHolidayOrWeekend(dt);
+            const active = hw.yes ? pool.slice() : pool.filter(st => offDayByUid[st.id] !== dt);
+            const offToday = hw.yes ? [] : pool.filter(st => offDayByUid[st.id] === dt);
+
+            offToday.forEach(st => {
+              rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Libur' });
+              lastShift[st.id] = 'Libur';
+            });
+
+            if (hw.yes) {
+              // LONGSHIFT 12 JAM: bagi merata Long Pagi & Long Malam, hindari habis Malam -> Long Pagi
+              const mustNight = active.filter(st => ['Malam','Long Malam'].includes(lastShift[st.id]));
+              const flexible = active.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
+              const longPagi = [], longMalam = [];
+              mustNight.forEach(st => longMalam.push(st));
+              flexible.sort((a, b) => (shiftLoad[a.id]['Long Pagi'] - shiftLoad[b.id]['Long Pagi']) || a.id.localeCompare(b.id));
+              flexible.forEach(st => {
+                if (longPagi.length <= longMalam.length) longPagi.push(st);
+                else longMalam.push(st);
+              });
+              longPagi.forEach(st => { rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Pagi' }); shiftLoad[st.id]['Long Pagi']++; lastShift[st.id] = 'Long Pagi'; });
+              longMalam.forEach(st => { rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Malam' }); shiftLoad[st.id]['Long Malam']++; lastShift[st.id] = 'Long Malam'; });
+            } else {
+              // HARI BIASA: 3 Shift (Pagi / Siang / Malam), hindari Malam -> Pagi
+              const order = ['Malam', 'Siang', 'Pagi'];
+              const assigned = new Set();
+              const counts = { Pagi: 0, Siang: 0, Malam: 0 };
+
+              // Pastikan tiap shift terisi minimal merata
+              let idx = 0;
+              while (assigned.size < active.length) {
+                const target = order[idx % 3];
+                const candidates = active.filter(st => !assigned.has(st.id));
+                // Hindari Malam/Long Malam -> Pagi jika masih ada kandidat lain
+                let poolPick = candidates;
+                if (target === 'Pagi') {
+                  const nonNight = candidates.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
+                  if (nonNight.length) poolPick = nonNight;
+                }
+                poolPick.sort((a, b) => (shiftLoad[a.id][target] - shiftLoad[b.id][target]));
+                const chosen = poolPick[0];
+                rows.push({ user_id: chosen.id, tanggal: dt, nama_shift: target });
+                shiftLoad[chosen.id][target]++;
+                counts[target]++;
+                lastShift[chosen.id] = target;
+                assigned.add(chosen.id);
+                idx++;
+              }
+            }
+          });
+
+          const { error } = await sb.from('jadwal_shift_web').upsert(rows, { onConflict: 'tanggal,user_id' });
+          if (error) throw error;
+          closeModal();
+          toast(`${rows.length} jadwal otomatis berhasil dibuat!`);
+          refreshAll();
+        } catch (err) { toast(err.message, true); }
+      });
+    }
+
+    // -------- KELOLA TANGGAL MERAH --------
+    function openTanggalMerahModal() {
+      const listHtml = state.tanggalMerah.map(tm => `
+        <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] text-xs">
+          <div><span class="font-mono font-semibold text-[var(--error)]">${tm.tanggal}</span> · ${esc(tm.keterangan)}</div>
+          <button onclick="delTanggalMerah('${tm.tanggal}')" class="text-[var(--error)] hover:underline">Hapus</button>
+        </div>
+      `).join('') || `<p class="text-xs text-[var(--muted)] text-center py-3">Belum ada tanggal merah terdaftar.</p>`;
+
+      openModal('Daftar Tanggal Merah (Aturan Longshift 12 Jam)', `<div class="space-y-3.5">
+        <p class="text-xs text-[var(--muted)]">Pada Sabtu, Minggu, dan tanggal di bawah ini: <strong>tidak ada libur</strong> &amp; shift otomatis menjadi <strong>Long Pagi / Long Malam (12 jam)</strong>.</p>
+        <form onsubmit="addTanggalMerah(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input required type="date" name="tanggal" class="${inp}" />
+          <input required name="keterangan" placeholder="mis. Idul Fitri / Nyepi" class="${inp}" />
+          <button class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">+ Tambah</button>
+        </form>
+        <div class="space-y-1.5 max-h-60 overflow-y-auto">${listHtml}</div>
+      </div>`);
+    }
+    async function addTanggalMerah(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const { error } = await sb.from('tanggal_merah').upsert({ tanggal: fd.get('tanggal'), keterangan: fd.get('keterangan').trim() });
+      if (error) return toast(error.message, true);
+      toast('Tanggal merah ditambahkan');
+      await refreshAll();
+      openTanggalMerahModal();
+    }
+    async function delTanggalMerah(tgl) {
+      const { error } = await sb.from('tanggal_merah').delete().eq('tanggal', tgl);
+      if (error) return toast(error.message, true);
+      toast('Tanggal merah dihapus');
+      await refreshAll();
+      openTanggalMerahModal();
+    }
+    async function setJadwalCell(uid, tanggal, nama_shift) {
+      const { error } = await sb.from('jadwal_shift_web').upsert({ user_id: uid, tanggal, nama_shift }, { onConflict: 'tanggal,user_id' });
+      if (error) return toast(error.message, true);
+      closeModal(); toast(`Shift diubah ke ${nama_shift}`); refreshAll();
+    }
+    async function clearJadwalCell(uid, tanggal) {
+      const { error } = await sb.from('jadwal_shift_web').delete().eq('user_id', uid).eq('tanggal', tanggal);
+      if (error) return toast(error.message, true);
+      closeModal(); toast('Slot dikosongkan'); refreshAll();
+    }
+
+    async function copyLastWeekJadwal() {
+      ensureJadwalWeek();
+      const prevStart = addDaysIso(state.jadwalWeekStart, -7);
+      const prevEnd = addDaysIso(prevStart, 6);
+      const prevRows = state.jadwal.filter(j => j.tanggal >= prevStart && j.tanggal <= prevEnd);
+      if (!prevRows.length) return toast('Tidak ada jadwal pada minggu lalu untuk disalin', true);
+      if (!confirm(`Salin ${prevRows.length} jadwal dari minggu lalu ke minggu ini?`)) return;
+      const newRows = prevRows.map(j => ({
+        user_id: j.user_id,
+        tanggal: addDaysIso(j.tanggal, 7),
+        nama_shift: j.nama_shift
+      }));
+      const { error } = await sb.from('jadwal_shift_web').upsert(newRows, { onConflict: 'tanggal,user_id' });
+      if (error) return toast(error.message, true);
+      toast(`${newRows.length} jadwal berhasil disalin!`); refreshAll();
+    }
+
+    function openJadwalWaModal() {
+      ensureJadwalWeek();
+      const start = state.jadwalWeekStart;
+      const days = Array.from({ length: 7 }, (_, i) => addDaysIso(start, i));
+      const staff = getStaffListForShift();
+      const jdwMap = {};
+      state.jadwal.forEach(j => { jdwMap[`${j.user_id}_${j.tanggal}`] = j.nama_shift; });
+
+      const lines = [
+        `*JADWAL SHIFT — ELYSIUM COFFEE & SPACE*`,
+        `Periode: ${fmtShortDate(start)} – ${fmtShortDate(days[6])}`,
+        ``,
+        ...days.map((dt, i) => {
+          const hw = isHolidayOrWeekend(dt);
+          const perShift = ['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual'].map(sh => {
+            const names = staff.filter(st => jdwMap[`${st.id}_${dt}`] === sh).map(st => st.nama_lengkap);
+            return names.length ? `  • ${sh}: ${names.join(', ')}` : null;
+          }).filter(Boolean);
+          return `*${DAY_SHORT[i]}, ${dt.slice(8,10)}/${dt.slice(5,7)}${hw.yes ? ' [LONGSHIFT 12 JAM]' : ''}*\n${perShift.length ? perShift.join('\n') : '  • Belum diatur'}`;
+        }),
+        ``,
+        `Mohon absen tepat waktu lewat aplikasi Elysium. Terima kasih!`
+      ];
+      openModal('Kirim Jadwal Shift ke WA Grup', `<div class="space-y-3 text-xs">
+        <textarea id="jadwal-wa-text" rows="12" class="${inp} font-mono text-xs leading-relaxed">${esc(lines.join('\n'))}</textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="navigator.clipboard?.writeText(document.getElementById('jadwal-wa-text').value).then(()=>toast('Jadwal disalin!'))" class="px-3 py-2 rounded-lg border border-[var(--border)]">Salin Teks</button>
+          <button type="button" onclick="window.open('https://wa.me/?text='+encodeURIComponent(document.getElementById('jadwal-wa-text').value),'_blank','noopener')" class="px-4 py-2 rounded-lg font-medium text-white" style="background:#1f9d55">Buka WhatsApp</button>
+        </div>
+      </div>`, true);
+    }
+
+    function openShiftSettingsModal() {
+      const sAll = ['Pagi','Siang','Malam','Long Pagi','Long Malam'].map(n => state.shiftCfg.find(x => x.nama_shift === n) || { nama_shift: n, jam_mulai: n==='Long Malam'?'19:00':'07:00', jam_selesai: n==='Long Pagi'?'19:00':'07:00', toleransi_telat_menit: 15 });
+      const l = state.lokasiCfg || { gps_aktif: false, latitude: '', longitude: '', radius_meter: 150, wajib_selfie: true };
+      openModal('Pengaturan Jam Shift & GPS Absensi', `<form onsubmit="saveShiftSettings(event)" class="space-y-4 text-xs">
+        <div class="space-y-2">
+          ${sAll.map(s => {
+            const key = s.nama_shift.replace(/\s+/g, '_');
+            return `
+            <div class="grid grid-cols-4 gap-2 items-center p-2 rounded-lg bg-[var(--bg)] border border-[var(--card-border)]">
+              <strong class="text-xs">${s.nama_shift}</strong>
+              <div><label class="text-[10px] text-[var(--muted)]">Mulai</label><input type="time" name="mulai_${key}" value="${s.jam_mulai}" class="${inp} py-1" /></div>
+              <div><label class="text-[10px] text-[var(--muted)]">Selesai</label><input type="time" name="selesai_${key}" value="${s.jam_selesai}" class="${inp} py-1" /></div>
+              <div><label class="text-[10px] text-[var(--muted)]">Toleransi (mnt)</label><input type="number" min="0" name="tol_${key}" value="${s.toleransi_telat_menit}" class="${inp} py-1" /></div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex flex-wrap gap-4">
+            <label class="flex items-center gap-1.5"><input type="checkbox" name="wajib_selfie" ${l.wajib_selfie!==false?'checked':''} /> Wajib Foto Selfie</label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" name="gps_aktif" ${l.gps_aktif?'checked':''} /> Wajib Cek Lokasi GPS</label>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="text-[10px] text-[var(--muted)]">Latitude</label><input id="set-lat" type="number" step="any" name="latitude" value="${l.latitude ?? ''}" class="${inp} py-1 font-mono" /></div>
+            <div><label class="text-[10px] text-[var(--muted)]">Longitude</label><input id="set-lng" type="number" step="any" name="longitude" value="${l.longitude ?? ''}" class="${inp} py-1 font-mono" /></div>
+            <div><label class="text-[10px] text-[var(--muted)]">Radius (m)</label><input type="number" min="20" name="radius_meter" value="${l.radius_meter ?? 150}" class="${inp} py-1 font-mono" /></div>
+          </div>
+          <button type="button" onclick="pickMyGpsForSetting()" class="px-3 py-1.5 rounded border border-[var(--primary)] text-[var(--primary)] text-xs font-medium">Ambil Lokasi Saya Saat Ini (di Elysium)</button>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Simpan Pengaturan</button>
+        </div>
+      </form>`, true);
+    }
+
+    function pickMyGpsForSetting() {
+      if (!navigator.geolocation) return toast('Browser tidak mendukung GPS', true);
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('set-lat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('set-lng').value = pos.coords.longitude.toFixed(6);
+          toast('Koordinat lokasi Elysium berhasil diisi!');
+        },
+        err => toast('Gagal mengambil lokasi: ' + err.message, true),
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    async function saveShiftSettings(e) {
+      e.preventDefault();
+      try {
+        const fd = new FormData(e.target);
+        for (const n of ['Pagi','Siang','Malam','Long Pagi','Long Malam']) {
+          const key = n.replace(/\s+/g, '_');
+          const { error } = await sb.from('pengaturan_shift').update({
+            jam_mulai: fd.get(`mulai_${key}`),
+            jam_selesai: fd.get(`selesai_${key}`),
+            toleransi_telat_menit: Number(fd.get(`tol_${key}`) || 15),
+            lintas_hari: n === 'Malam' || n === 'Long Malam'
+          }).eq('nama_shift', n);
+          if (error) throw error;
+        }
+        const lat = fd.get('latitude') ? Number(fd.get('latitude')) : null;
+        const lng = fd.get('longitude') ? Number(fd.get('longitude')) : null;
+        const { error: lErr } = await sb.from('pengaturan_lokasi').update({
+          wajib_selfie: Boolean(fd.get('wajib_selfie')),
+          gps_aktif: Boolean(fd.get('gps_aktif')),
+          latitude: lat,
+          longitude: lng,
+          radius_meter: Number(fd.get('radius_meter') || 150)
+        }).eq('id', 1);
+        if (lErr) throw lErr;
+        closeModal(); toast('Pengaturan Shift & GPS disimpan!'); refreshAll();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function exportAbsenCsv() {
+      if (!state.absensi.length) return toast('Belum ada data absensi', true);
+      const cols = ['absen_id','tanggal','nama_karyawan','nama_shift','waktu_masuk','waktu_pulang','durasi_menit','status_kehadiran','menit_telat','jarak_meter_masuk','catatan'];
+      const mapped = state.absensi.map(a => ({ ...a, nama_karyawan: getNamaByUid(a.user_id) }));
+      const csv = [cols.join(','), ...mapped.map(r => cols.map(c => `"${String(r[c] ?? '').replaceAll('"','""')}"`).join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `elysium_absensi_${today()}.csv`;
+      a.click();
     }
 
     // -------- 1. STOK OPNAME CEPAT (Input fisik langsung, selisih otomatis) --------
