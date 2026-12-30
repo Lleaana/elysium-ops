@@ -1869,10 +1869,6 @@
                   Ambil Foto Selfie
                   <input type="file" accept="image/*" capture="user" onchange="pickAbsenFoto(this)" class="sr-only" />
                 </label>
-                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
-                  Pilih dari Galeri / File
-                  <input type="file" accept="image/*" onchange="pickAbsenFoto(this)" class="sr-only" />
-                </label>
               </div>
               <div id="abs-foto-preview" class="mt-2">${renderAbsenFotoPreview()}</div>
             </div>
@@ -1905,13 +1901,9 @@
                   Ambil Foto Selfie
                   <input type="file" accept="image/*" capture="user" onchange="pickAbsenFoto(this)" class="sr-only" />
                 </label>
-                <label class="cursor-pointer inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)]">
-                  Pilih dari Galeri / File
-                  <input type="file" accept="image/*" onchange="pickAbsenFoto(this)" class="sr-only" />
-                </label>
               </div>
               <div id="abs-foto-preview" class="mt-2">${renderAbsenFotoPreview()}</div>
-              <span class="${hint}">Di HP gunakan <strong>Ambil Foto Selfie</strong>; di laptop atau jika kamera bermasalah gunakan <strong>Pilih dari Galeri / File</strong>.</span>
+              <span class="${hint}">Wajib foto selfie langsung dari kamera depan HP (galeri dinonaktifkan).</span>
             </div>
             <div class="flex flex-col justify-between gap-2">
               <div>
@@ -2088,7 +2080,7 @@
           const fd = new FormData(e.target);
           const fotoFile = state.pendingAbsenFoto;
           if (state.lokasiCfg?.wajib_selfie !== false && (!fotoFile || fotoFile.size === 0)) {
-            throw new Error('Silakan tekan "Ambil Foto Selfie" atau "Pilih dari Galeri / File" terlebih dahulu.');
+            throw new Error('Silakan tekan "Ambil Foto Selfie" terlebih dahulu.');
           }
           const coords = await getCurrentCoordsIfNeeded();
           const fotoUrl = await uploadAbsenSelfie(fotoFile);
