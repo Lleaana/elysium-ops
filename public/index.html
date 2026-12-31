@@ -440,13 +440,17 @@
 
           <div id="kry-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <input id="kry-search" type="search" placeholder="Cari nama, no HP, alamat, atau catatan..." class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]" />
             <select id="kry-divisi" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
               <option value="">Semua Divisi</option>
               <option>Owner</option><option>Manager</option><option>Purchasing &amp; Inventory</option>
-              <option>Barista</option><option>Kitchen</option><option>Server</option>
-              <option>Kasir</option><option>Cleaning</option><option>Lainnya</option>
+              <option>Kasir</option><option>Barista</option><option>Chef</option><option>Cook Helper</option><option>Service &amp; Cleaning</option><option>Kitchen</option><option>Server</option>
+              <option>Cleaning</option><option>Lainnya</option>
+            </select>
+            <select id="kry-jabatan" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+              <option value="">Semua Jabatan</option>
+              <option>Head / Lead</option><option>Senior</option><option>Staff</option><option>Junior</option><option>Trainee</option>
             </select>
             <select id="kry-status" class="w-full px-3 py-1.5 text-xs rounded-lg bg-[var(--bg)] border border-[var(--border)]">
               <option value="">Semua Status</option>
@@ -818,8 +822,8 @@
           sb.from('pengaturan_shift').select('*').order('urutan'),
           sb.from('pengaturan_lokasi').select('*').eq('id', 1).maybeSingle(),
           sb.from('tanggal_merah').select('*').order('tanggal'),
-          sb.from('jadwal_shift_web').select('*').order('tanggal', { ascending: false }).limit(600),
-          sb.from('absensi').select('*').order('waktu_masuk', { ascending: false }).limit(300),
+          sb.from('jadwal_shift_web').select('*').order('tanggal', { ascending: false }).limit(3000),
+          sb.from('absensi').select('*').order('waktu_masuk', { ascending: false }).limit(1500),
           sb.rpc('get_staff_names')
         ]);
         if (shRes.error) {
@@ -1658,7 +1662,8 @@
       a.click();
     }
 
-    const KRY_DIVISI_OPTS = ['Owner','Manager','Purchasing & Inventory','Barista','Kitchen','Server','Kasir','Cleaning','Lainnya'];
+    const KRY_DIVISI_OPTS = ['Owner','Manager','Purchasing & Inventory','Kasir','Barista','Chef','Cook Helper','Service & Cleaning','Kitchen','Server','Cleaning','Lainnya'];
+    const KRY_JABATAN_OPTS = ['Head / Lead','Senior','Staff','Junior','Trainee'];
     const KRY_STATUS_OPTS = ['Tetap','Kontrak','Casual','Training','Nonaktif'];
     const KRY_STATUS_STYLE = {
       Tetap:    'color:var(--success)',
@@ -1692,10 +1697,12 @@
       }
       const q = (document.getElementById('kry-search')?.value || '').toLowerCase();
       const dv = document.getElementById('kry-divisi')?.value || '';
+      const jb = document.getElementById('kry-jabatan')?.value || '';
       const st = document.getElementById('kry-status')?.value || '';
       const rows = all.filter(k =>
-        (!q || `${k.nama_lengkap} ${k.karyawan_id} ${k.no_hp} ${k.divisi} ${k.alamat||''} ${k.catatan||''}`.toLowerCase().includes(q)) &&
+        (!q || `${k.nama_lengkap} ${k.karyawan_id} ${k.no_hp} ${k.divisi} ${k.jabatan||''} ${k.alamat||''} ${k.catatan||''}`.toLowerCase().includes(q)) &&
         (!dv || k.divisi === dv) &&
+        (!jb || (k.jabatan || 'Staff') === jb) &&
         (!st || k.status_kerja === st)
       );
       const isOwner = state.profile?.role === 'owner';
@@ -1715,7 +1722,10 @@
             <div class="font-mono">${esc(k.no_hp || '—')}</div>
             ${k.kontak_darurat ? `<div class="text-[10px] text-[var(--muted)]">Darurat: ${esc(k.kontak_darurat)}</div>` : ''}
           </td>
-          <td class="py-2 px-2 text-center"><span class="ely-badge" style="color:var(--primary)">${esc(k.divisi)}</span></td>
+          <td class="py-2 px-2 text-center">
+            <span class="ely-badge" style="color:var(--primary)">${esc(k.divisi)}</span>
+            ${k.jabatan && k.jabatan !== 'Staff' ? `<div class="text-[10px] mt-0.5 font-semibold" style="color:${k.jabatan==='Head / Lead'?'var(--warning)':'var(--muted)'}">${esc(k.jabatan)}</div>` : `<div class="text-[10px] mt-0.5 text-[var(--muted)]">${esc(k.jabatan || 'Staff')}</div>`}
+          </td>
           <td class="py-2 px-2 text-center"><span class="ely-badge" style="${KRY_STATUS_STYLE[k.status_kerja] || 'color:var(--muted)'}">${esc(k.status_kerja)}</span></td>
           <td class="py-2 px-2 font-mono text-[var(--muted)] whitespace-nowrap">${esc(k.tanggal_masuk || '—')}</td>
           <td class="py-2 px-2 text-center">${k.user_id ? `<span class="ely-badge" style="color:var(--success)">Terhubung</span>` : `<span class="text-[10px] text-[var(--muted)]">Offline</span>`}</td>
@@ -1728,7 +1738,7 @@
         </tr>`;
       }).join('') || `<tr><td colspan="${isOwner ? 8 : 7}" class="py-6 text-center text-[var(--muted)]">Tidak ada data karyawan sesuai filter.</td></tr>`;
     }
-    ['kry-search','kry-divisi','kry-status'].forEach(id => {
+    ['kry-search','kry-divisi','kry-jabatan','kry-status'].forEach(id => {
       document.getElementById(id)?.addEventListener(id === 'kry-search' ? 'input' : 'change', renderKaryawan);
     });
 
@@ -1835,9 +1845,30 @@
     function shiftJadwalWeek(d) { ensureJadwalWeek(); state.jadwalWeekStart = addDaysIso(state.jadwalWeekStart, d); renderAbsensi(); }
     function setJadwalThisWeek() { state.jadwalWeekStart = getMondayIso(today()); renderAbsensi(); }
 
+    function getJabatanByUid(uid) {
+      const k = state.karyawan.find(x => x.user_id === uid);
+      return k?.jabatan || '';
+    }
+    function getDivisiByUid(uid, fallbackRole = '') {
+      const k = state.karyawan.find(x => x.user_id === uid);
+      if (k?.divisi) return k.divisi;
+      if (fallbackRole === 'owner') return 'Owner';
+      if (fallbackRole === 'manager') return 'Manager';
+      if (fallbackRole === 'purchasing') return 'Purchasing & Inventory';
+      return 'Lainnya';
+    }
     function getStaffListForShift() {
-      if (state.staffNames.length) return state.staffNames;
-      return state.profiles.filter(p => p.aktif && p.role !== 'pending').map(p => ({ id: p.id, nama_lengkap: p.nama_lengkap, role: p.role }));
+      const base = state.staffNames.length
+        ? state.staffNames
+        : state.profiles.filter(p => p.aktif && p.role !== 'pending').map(p => ({ id: p.id, nama_lengkap: p.nama_lengkap, role: p.role }));
+      const order = KRY_DIVISI_OPTS;
+      return base
+        .map(s => ({ ...s, divisi: getDivisiByUid(s.id, s.role) }))
+        .sort((a, b) => {
+          const ia = order.indexOf(a.divisi), ib = order.indexOf(b.divisi);
+          const oa = ia === -1 ? 99 : ia, ob = ib === -1 ? 99 : ib;
+          return (oa - ob) || String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || ''));
+        });
     }
     function getNamaByUid(uid) {
       if (uid === state.profile?.id) return state.profile.nama_lengkap || state.profile.email;
@@ -1982,7 +2013,9 @@
               : `<span class="inline-block w-full px-1.5 py-1 rounded-md border text-[11px] font-medium" style="${sty}">${sh || '—'}</span>`}
           </td>`;
         }).join('');
-        return `<tr><td class="py-2 pr-2 font-medium whitespace-nowrap">${esc(st.nama_lengkap)}<div class="text-[10px] text-[var(--muted)]">${st.role==='purchasing'?'Purchasing & Inventory':st.role==='staff'?'Karyawan':st.role}</div></td>${cells}<td class="py-2 pl-2 text-right font-mono font-semibold">${countWork}h</td></tr>`;
+        const jb = getJabatanByUid(st.id);
+        const jbBadge = jb && jb !== 'Staff' ? ` · <span style="color:${jb==='Head / Lead'?'var(--warning)':'inherit'}">${esc(jb)}</span>` : '';
+        return `<tr><td class="py-2 pr-2 font-medium whitespace-nowrap">${esc(st.nama_lengkap)}<div class="text-[10px] text-[var(--muted)]">${esc(st.divisi || (st.role==='purchasing'?'Purchasing & Inventory':st.role==='staff'?'Karyawan':st.role))}${jbBadge}</div></td>${cells}<td class="py-2 pl-2 text-right font-mono font-semibold">${countWork}h</td></tr>`;
       }).join('') || `<tr><td colspan="9" class="py-6 text-center text-[var(--muted)]">Belum ada karyawan aktif.</td></tr>`;
 
       // Cek shift kosong (Sen-Jum: Pagi/Siang/Malam; Sab/Min/Tgl Merah: Long Pagi/Long Malam)
@@ -2173,26 +2206,93 @@
       `);
     }
 
-    // -------- GENERATE JADWAL OTOMATIS (3 Shift Sen-Jum + Longshift 12 Jam Sab/Min/Tgl Merah) --------
+    // -------- GENERATE JADWAL OTOMATIS (Rentang Bebas / Bulanan + 3 Shift + Longshift 12 Jam) --------
+    function getMonthRangeIso(offsetMonths = 0) {
+      const now = new Date();
+      const first = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
+      const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+      const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return { start: fmt(first), end: fmt(last) };
+    }
+    function countDaysInclusive(startIso, endIso) {
+      if (!startIso || !endIso || endIso < startIso) return 0;
+      const a = new Date(startIso + 'T00:00:00');
+      const b = new Date(endIso + 'T00:00:00');
+      return Math.round((b - a) / 86400000) + 1;
+    }
+    function setAutoJadwalPreset(kind) {
+      const sEl = document.getElementById('auto-jdw-start');
+      const eEl = document.getElementById('auto-jdw-end');
+      if (!sEl || !eEl) return;
+      if (kind === 'bulan-ini') {
+        const r = getMonthRangeIso(0); sEl.value = r.start; eEl.value = r.end;
+      } else if (kind === 'bulan-depan') {
+        const r = getMonthRangeIso(1); sEl.value = r.start; eEl.value = r.end;
+      } else if (kind === 'minggu-ini') {
+        ensureJadwalWeek(); sEl.value = state.jadwalWeekStart; eEl.value = addDaysIso(state.jadwalWeekStart, 6);
+      }
+      updateAutoJadwalInfo();
+    }
+    function updateAutoJadwalInfo() {
+      const s = document.getElementById('auto-jdw-start')?.value;
+      const e = document.getElementById('auto-jdw-end')?.value;
+      const excl = document.getElementById('auto-jdw-excl')?.checked;
+      const info = document.getElementById('auto-jdw-info');
+      if (!info) return;
+      const totalDays = countDaysInclusive(s, e);
+      if (totalDays <= 0) {
+        info.innerHTML = `<span style="color:var(--error)">Tanggal selesai harus sama atau setelah tanggal mulai.</span>`;
+        return;
+      }
+      if (totalDays > 93) {
+        info.innerHTML = `<span style="color:var(--error)">Maksimal 93 hari (3 bulan) sekali generate.</span>`;
+        return;
+      }
+      const all = getStaffListForShift();
+      const cnt = excl ? all.filter(x => x.role !== 'owner').length : all.length;
+      info.innerHTML = `Total: <strong>${totalDays} hari</strong> (${fmtShortDate(s)} – ${fmtShortDate(e)}) · <strong>${cnt} karyawan</strong> · ±<strong>${(totalDays * cnt).toLocaleString('id-ID')} slot</strong>.`;
+    }
+
     function openAutoJadwalModal() {
-      ensureJadwalWeek();
-      const start = state.jadwalWeekStart;
-      const end = addDaysIso(start, 6);
-      openModal('Generate Jadwal Otomatis (24 Jam)', `<form onsubmit="generateAutoJadwal(event)" class="space-y-3.5 text-xs">
+      const dom = new Date().getDate();
+      const def = dom >= 25 ? getMonthRangeIso(1) : getMonthRangeIso(0);
+      openModal('Generate Jadwal Otomatis (Bulanan / Rentang Bebas)', `<form onsubmit="generateAutoJadwal(event)" class="space-y-3.5 text-xs">
+        <div class="space-y-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="setAutoJadwalPreset('bulan-ini')" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Bulan Ini</button>
+            <button type="button" onclick="setAutoJadwalPreset('bulan-depan')" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--primary)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Bulan Depan</button>
+            <button type="button" onclick="setAutoJadwalPreset('minggu-ini')" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Minggu Grid Ini</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="${lbl}">Dari Tanggal</label>
+              <input required id="auto-jdw-start" type="date" name="start_date" value="${def.start}" oninput="updateAutoJadwalInfo()" class="${inp}" />
+            </div>
+            <div>
+              <label class="${lbl}">Sampai Tanggal</label>
+              <input required id="auto-jdw-end" type="date" name="end_date" value="${def.end}" oninput="updateAutoJadwalInfo()" class="${inp}" />
+            </div>
+          </div>
+          <div id="auto-jdw-info" class="p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] text-[var(--muted)]"></div>
+        </div>
         <div class="p-3 rounded-lg bg-[var(--bg)] border border-[var(--card-border)] space-y-1">
-          <div class="font-semibold">Periode: ${fmtShortDate(start)} – ${fmtShortDate(end)}</div>
           <ul class="list-disc pl-4 text-[var(--muted)] space-y-0.5">
-            <li><strong>Senin–Jumat (hari biasa):</strong> 3 shift 9 jam (<em>Pagi / Siang / Malam</em>) + jatah <strong>1 hari Libur</strong> bergiliran.</li>
+            <li><strong>Per divisi &amp; jabatan otomatis:</strong> berlaku untuk <strong>berapa pun jumlah karyawan</strong> — setiap divisi dan tingkat (<em>Tetap/Senior, Kontrak, Training, Casual</em>) disebar merata agar tidak ada shift berisi trainee semua.</li>
+            <li><strong>Senin–Jumat (hari biasa):</strong> 3 shift 9 jam (<em>Pagi / Siang / Malam</em>) + jatah <strong>1 hari Libur per minggu</strong> (digilir supaya tidak jatuh di hari yang sama terus).</li>
             <li><strong>Sabtu, Minggu &amp; Tanggal Merah:</strong> <strong>TANPA Libur</strong> — otomatis <strong>Long Pagi / Long Malam (12 jam)</strong>.</li>
             <li><strong>Anti kelelahan:</strong> yang jaga <em>Malam / Long Malam</em> tidak langsung masuk <em>Pagi / Long Pagi</em> besoknya.</li>
           </ul>
         </div>
-        <label class="flex items-center gap-2"><input type="checkbox" name="exclude_owner" checked /> Kecualikan akun <strong>Owner</strong> dari rotasi shift</label>
+        <div class="space-y-1.5">
+          <label class="flex items-center gap-2"><input id="auto-jdw-excl" type="checkbox" name="exclude_owner" onchange="updateAutoJadwalInfo()" checked /> Kecualikan akun <strong>Owner</strong> dari rotasi shift</label>
+          <label class="flex items-center gap-2"><input type="checkbox" name="overwrite" checked /> Timpa jadwal yang sudah ada pada rentang tanggal ini <span class="text-[var(--muted)]">(lepas centang jika hanya ingin mengisi slot kosong)</span></label>
+        </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
           <button class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium">Generate Sekarang</button>
         </div>
       </form>`);
+      updateAutoJadwalInfo();
     }
 
     async function generateAutoJadwal(e) {
@@ -2200,27 +2300,75 @@
       await withSubmitLock(e.target, async () => {
         try {
           const fd = new FormData(e.target);
+          const start = String(fd.get('start_date') || '');
+          const end = String(fd.get('end_date') || '');
+          const totalDays = countDaysInclusive(start, end);
+          if (totalDays <= 0) throw new Error('Tanggal selesai harus sama atau setelah tanggal mulai');
+          if (totalDays > 93) throw new Error('Maksimal 93 hari (3 bulan) dalam sekali generate');
+
           const excludeOwner = Boolean(fd.get('exclude_owner'));
-          const allStaff = getStaffListForShift();
+          const overwrite = Boolean(fd.get('overwrite'));
+          const allStaff = getStaffListForShift().filter(s => {
+            const kry = state.karyawan.find(k => k.user_id === s.id);
+            return !kry || kry.status_kerja !== 'Nonaktif';
+          });
           const pool = excludeOwner ? allStaff.filter(s => s.role !== 'owner') : allStaff;
           if (!pool.length) throw new Error('Belum ada karyawan aktif untuk dijadwalkan');
 
-          ensureJadwalWeek();
-          const start = state.jadwalWeekStart;
-          const days = Array.from({ length: 7 }, (_, i) => addDaysIso(start, i));
+          // Tentukan tingkat jabatan/senioritas (Head/Manager > Tetap > Kontrak > Training > Casual)
+          // agar tiap shift tidak pernah menumpuk staf Senior di satu shift atau Trainee sendirian.
+          const getTierRank = (st) => {
+            const kry = state.karyawan.find(k => k.user_id === st.id);
+            const jab = String(kry?.jabatan || '').toLowerCase();
+            if (jab.includes('head') || jab.includes('lead') || st.role === 'owner' || st.role === 'manager') return 0;
+            if (jab.includes('senior') || st.role === 'purchasing') return 1;
+            if (jab.includes('train') || kry?.status_kerja === 'Training') return 3;
+            if (jab.includes('junior') || kry?.status_kerja === 'Casual') return 4;
+            if (kry?.status_kerja === 'Kontrak') return 2;
+            return 1; // Tetap / Staff inti
+          };
 
-          // Cari daftar hari biasa (bukan Sab/Min/Tgl Merah) untuk penjatahan Libur
-          const weekdayIndices = days.map((dt, i) => isHolidayOrWeekend(dt).yes ? -1 : i).filter(i => i >= 0);
+          const days = Array.from({ length: totalDays }, (_, i) => addDaysIso(start, i));
 
-          // Tetapkan 1 hari libur bergiliran di hari biasa (hanya jika jumlah staf >= 2)
-          const offDayByUid = {};
-          if (pool.length >= 2 && weekdayIndices.length > 0) {
-            pool.forEach((st, idx) => {
-              offDayByUid[st.id] = days[weekdayIndices[idx % weekdayIndices.length]];
+          // Kelompokkan karyawan per divisi (dinamis — bekerja untuk berapapun jumlah karyawan!)
+          const groups = {};
+          pool.forEach(st => {
+            const dv = st.divisi || getDivisiByUid(st.id, st.role);
+            if (!groups[dv]) groups[dv] = [];
+            groups[dv].push({ ...st, tier: getTierRank(st) });
+          });
+          // Urutkan tiap divisi berdasarkan tingkat jabatan agar Head/Senior/Staff/Training tersebar merata
+          Object.values(groups).forEach(arr => arr.sort((a, b) => (a.tier - b.tier) || String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || ''))));
+
+          // Kelompokkan hari-hari ke dalam minggu (Senin–Minggu) agar tiap karyawan dapat 1 Libur/minggu & digilir antar minggu
+          const weeksMap = new Map();
+          days.forEach(dt => {
+            const mon = getMondayIso(dt);
+            if (!weeksMap.has(mon)) weeksMap.set(mon, []);
+            weeksMap.get(mon).push(dt);
+          });
+          const weeks = Array.from(weeksMap.values());
+
+          // Tetapkan 1 hari libur bergiliran per divisi & jabatan PER MINGGU (jika divisi >= 2 orang & minggu punya >= 3 hari biasa)
+          const offDaysByUid = {};
+          pool.forEach(st => { offDaysByUid[st.id] = new Set(); });
+          weeks.forEach((wkDays, wIdx) => {
+            const wkWeekdays = wkDays.filter(dt => !isHolidayOrWeekend(dt).yes);
+            if (wkWeekdays.length < 3) return;
+            Object.values(groups).forEach((divPool, gIdx) => {
+              if (divPool.length < 2) return;
+              divPool.forEach((st, idx) => {
+                const chosen = wkWeekdays[(idx + gIdx + wIdx) % wkWeekdays.length];
+                offDaysByUid[st.id].add(chosen);
+              });
             });
-          }
+          });
 
-          // Hitung beban shift agar adil & lacak shift kemarin untuk anti Malam -> Pagi
+          // Peta jadwal yang sudah ada (untuk opsi "hanya isi slot kosong")
+          const existingSet = new Set();
+          state.jadwal.forEach(j => existingSet.add(`${j.user_id}_${j.tanggal}`));
+
+          // Hitung beban shift agar adil sepanjang rentang & lacak shift kemarin untuk anti Malam -> Pagi
           const shiftLoad = {};
           pool.forEach(st => { shiftLoad[st.id] = { Pagi: 0, Siang: 0, Malam: 0, 'Long Pagi': 0, 'Long Malam': 0 }; });
 
@@ -2231,60 +2379,92 @@
           const rows = [];
           days.forEach(dt => {
             const hw = isHolidayOrWeekend(dt);
-            const active = hw.yes ? pool.slice() : pool.filter(st => offDayByUid[st.id] !== dt);
-            const offToday = hw.yes ? [] : pool.filter(st => offDayByUid[st.id] === dt);
+            Object.values(groups).forEach(divPool => {
+              const active = hw.yes ? divPool.slice() : divPool.filter(st => !offDaysByUid[st.id].has(dt));
+              const offToday = hw.yes ? [] : divPool.filter(st => offDaysByUid[st.id].has(dt));
 
-            offToday.forEach(st => {
-              rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Libur' });
-              lastShift[st.id] = 'Libur';
-            });
-
-            if (hw.yes) {
-              // LONGSHIFT 12 JAM: bagi merata Long Pagi & Long Malam, hindari habis Malam -> Long Pagi
-              const mustNight = active.filter(st => ['Malam','Long Malam'].includes(lastShift[st.id]));
-              const flexible = active.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
-              const longPagi = [], longMalam = [];
-              mustNight.forEach(st => longMalam.push(st));
-              flexible.sort((a, b) => (shiftLoad[a.id]['Long Pagi'] - shiftLoad[b.id]['Long Pagi']) || a.id.localeCompare(b.id));
-              flexible.forEach(st => {
-                if (longPagi.length <= longMalam.length) longPagi.push(st);
-                else longMalam.push(st);
-              });
-              longPagi.forEach(st => { rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Pagi' }); shiftLoad[st.id]['Long Pagi']++; lastShift[st.id] = 'Long Pagi'; });
-              longMalam.forEach(st => { rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Malam' }); shiftLoad[st.id]['Long Malam']++; lastShift[st.id] = 'Long Malam'; });
-            } else {
-              // HARI BIASA: 3 Shift (Pagi / Siang / Malam), hindari Malam -> Pagi
-              const order = ['Malam', 'Siang', 'Pagi'];
-              const assigned = new Set();
-              const counts = { Pagi: 0, Siang: 0, Malam: 0 };
-
-              // Pastikan tiap shift terisi minimal merata
-              let idx = 0;
-              while (assigned.size < active.length) {
-                const target = order[idx % 3];
-                const candidates = active.filter(st => !assigned.has(st.id));
-                // Hindari Malam/Long Malam -> Pagi jika masih ada kandidat lain
-                let poolPick = candidates;
-                if (target === 'Pagi') {
-                  const nonNight = candidates.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
-                  if (nonNight.length) poolPick = nonNight;
+              offToday.forEach(st => {
+                if (overwrite || !existingSet.has(`${st.id}_${dt}`)) {
+                  rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Libur' });
                 }
-                poolPick.sort((a, b) => (shiftLoad[a.id][target] - shiftLoad[b.id][target]));
-                const chosen = poolPick[0];
-                rows.push({ user_id: chosen.id, tanggal: dt, nama_shift: target });
-                shiftLoad[chosen.id][target]++;
-                counts[target]++;
-                lastShift[chosen.id] = target;
-                assigned.add(chosen.id);
-                idx++;
+                lastShift[st.id] = 'Libur';
+              });
+
+              // Bagi aktif menjadi sub-kelompok per tingkat jabatan agar Head/Senior/Staff/Training merata di tiap shift
+              const byTier = {};
+              active.forEach(st => {
+                if (!byTier[st.tier]) byTier[st.tier] = [];
+                byTier[st.tier].push(st);
+              });
+              const tierKeys = Object.keys(byTier).map(Number).sort((a, b) => a - b);
+
+              if (hw.yes) {
+                // LONGSHIFT 12 JAM: bagi merata Long Pagi & Long Malam DI DALAM tiap tingkat jabatan
+                const longPagi = [], longMalam = [];
+                tierKeys.forEach(tk => {
+                  const tList = byTier[tk];
+                  const mustNight = tList.filter(st => ['Malam','Long Malam'].includes(lastShift[st.id]));
+                  const flexible = tList.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
+                  let tPagi = 0, tMalam = 0;
+                  mustNight.forEach(st => { longMalam.push(st); tMalam++; });
+                  flexible.sort((a, b) => (shiftLoad[a.id]['Long Pagi'] - shiftLoad[b.id]['Long Pagi']) || a.id.localeCompare(b.id));
+                  flexible.forEach(st => {
+                    if (tPagi < tMalam || (tPagi === tMalam && longPagi.length <= longMalam.length)) {
+                      longPagi.push(st); tPagi++;
+                    } else {
+                      longMalam.push(st); tMalam++;
+                    }
+                  });
+                });
+                longPagi.forEach(st => {
+                  if (overwrite || !existingSet.has(`${st.id}_${dt}`)) rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Pagi' });
+                  shiftLoad[st.id]['Long Pagi']++; lastShift[st.id] = 'Long Pagi';
+                });
+                longMalam.forEach(st => {
+                  if (overwrite || !existingSet.has(`${st.id}_${dt}`)) rows.push({ user_id: st.id, tanggal: dt, nama_shift: 'Long Malam' });
+                  shiftLoad[st.id]['Long Malam']++; lastShift[st.id] = 'Long Malam';
+                });
+              } else {
+                // HARI BIASA: 3 Shift (Pagi / Siang / Malam) seimbang per divisi & per tingkat jabatan
+                const order = ['Pagi', 'Siang', 'Malam'];
+                const shiftCount = { Pagi: 0, Siang: 0, Malam: 0 };
+                tierKeys.forEach(tk => {
+                  const tList = byTier[tk];
+                  const assigned = new Set();
+                  while (assigned.size < tList.length) {
+                    // Selalu isi shift yang totalnya paling sedikit dulu agar komposisi tiap shift seimbang
+                    const target = order.slice().sort((a, b) => shiftCount[a] - shiftCount[b])[0];
+                    const candidates = tList.filter(st => !assigned.has(st.id));
+                    let poolPick = candidates;
+                    if (target === 'Pagi') {
+                      const nonNight = candidates.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
+                      if (nonNight.length) poolPick = nonNight;
+                    }
+                    poolPick.sort((a, b) => (shiftLoad[a.id][target] - shiftLoad[b.id][target]) || a.id.localeCompare(b.id));
+                    const chosen = poolPick[0];
+                    if (overwrite || !existingSet.has(`${chosen.id}_${dt}`)) rows.push({ user_id: chosen.id, tanggal: dt, nama_shift: target });
+                    shiftLoad[chosen.id][target]++;
+                    shiftCount[target]++;
+                    lastShift[chosen.id] = target;
+                    assigned.add(chosen.id);
+                  }
+                });
               }
-            }
+            });
           });
 
-          const { error } = await sb.from('jadwal_shift_web').upsert(rows, { onConflict: 'tanggal,user_id' });
-          if (error) throw error;
+          if (!rows.length) throw new Error('Semua slot pada rentang tanggal itu sudah terisi.');
+
+          // Simpan bertahap per 500 baris agar tetap ringan untuk rentang 1–3 bulan penuh
+          for (let i = 0; i < rows.length; i += 500) {
+            const chunk = rows.slice(i, i + 500);
+            const { error } = await sb.from('jadwal_shift_web').upsert(chunk, { onConflict: 'tanggal,user_id' });
+            if (error) throw error;
+          }
+
+          state.jadwalWeekStart = getMondayIso(start);
           closeModal();
-          toast(`${rows.length} jadwal otomatis berhasil dibuat!`);
+          toast(`${rows.length} jadwal (${fmtShortDate(start)} – ${fmtShortDate(end)}) berhasil dibuat!`);
           refreshAll();
         } catch (err) { toast(err.message, true); }
       });
@@ -3184,10 +3364,14 @@
             <input name="no_hp" placeholder="contoh: 0812-xxxx-xxxx" value="${esc(k?.no_hp||'')}" class="${inp}" />
           </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label class="${lbl}">Divisi / Posisi</label>
+            <label class="${lbl}">Divisi / Bagian</label>
             <select name="divisi" class="${inp}">${KRY_DIVISI_OPTS.map(dv => `<option ${(k?.divisi||'Barista')===dv?'selected':''}>${dv}</option>`).join('')}</select>
+          </div>
+          <div>
+            <label class="${lbl}">Jabatan</label>
+            <select name="jabatan" class="${inp}">${KRY_JABATAN_OPTS.map(jb => `<option ${(k?.jabatan||'Staff')===jb?'selected':''}>${jb}</option>`).join('')}</select>
           </div>
           <div>
             <label class="${lbl}">Status Kerja</label>
@@ -3260,6 +3444,7 @@
             nama_lengkap: String(fd.get('nama_lengkap') || '').trim(),
             no_hp: String(fd.get('no_hp') || '').trim(),
             divisi: String(fd.get('divisi') || 'Barista'),
+            jabatan: String(fd.get('jabatan') || 'Staff'),
             status_kerja: String(fd.get('status_kerja') || 'Tetap'),
             tanggal_masuk: fd.get('tanggal_masuk') || null,
             kontak_darurat: String(fd.get('kontak_darurat') || '').trim(),
@@ -3272,11 +3457,19 @@
             if (idErr) throw idErr;
             kryId = newId;
             bio.karyawan_id = kryId;
-            const { error } = await sb.from('karyawan').insert(bio);
-            if (error) throw error;
+            let res = await sb.from('karyawan').insert(bio);
+            if (res.error && String(res.error.message || '').includes('jabatan')) {
+              delete bio.jabatan;
+              res = await sb.from('karyawan').insert(bio);
+            }
+            if (res.error) throw res.error;
           } else {
-            const { error } = await sb.from('karyawan').update(bio).eq('karyawan_id', kryId);
-            if (error) throw error;
+            let res = await sb.from('karyawan').update(bio).eq('karyawan_id', kryId);
+            if (res.error && String(res.error.message || '').includes('jabatan')) {
+              delete bio.jabatan;
+              res = await sb.from('karyawan').update(bio).eq('karyawan_id', kryId);
+            }
+            if (res.error) throw res.error;
           }
 
           if (state.profile?.role === 'owner') {
