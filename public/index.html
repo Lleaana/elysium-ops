@@ -545,6 +545,7 @@
             <button onclick="copyLastWeekJadwal()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">Salin Minggu Lalu</button>
             <button onclick="openTanggalMerahModal()" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] text-xs font-medium hover:bg-[var(--secondary)]">Tanggal Merah</button>
             <button onclick="openJadwalWaModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-white hover:opacity-90" style="background:#1f9d55">Kirim Jadwal ke WA Grup</button>
+            <button onclick="openExportJadwalModal()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs font-medium hover:bg-[var(--secondary)]">Export / PDF Jadwal</button>
             <button onclick="openShiftSettingsModal()" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-medium hover:bg-[var(--secondary)]">Atur Jam Shift &amp; GPS</button>
           </div>
 
@@ -2639,6 +2640,156 @@
         if (lErr) throw lErr;
         closeModal(); toast('Pengaturan Shift & GPS disimpan!'); refreshAll();
       } catch (err) { toast(err.message, true); }
+    }
+
+    function openExportJadwalModal() {
+      const dom = new Date().getDate();
+      const def = dom >= 25 ? getMonthRangeIso(1) : getMonthRangeIso(0);
+      openModal('Export / Cetak PDF Jadwal Shift', `<div class="space-y-3.5 text-xs">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="setExpJadwalPreset('minggu-ini')" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Minggu Grid Ini</button>
+          <button type="button" onclick="setExpJadwalPreset('bulan-ini')" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Bulan Ini</button>
+          <button type="button" onclick="setExpJadwalPreset('bulan-depan')" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--primary)] bg-[var(--bg)] hover:bg-[var(--secondary)] font-medium">Bulan Depan</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="${lbl}">Dari Tanggal</label>
+            <input id="exp-jdw-start" type="date" value="${def.start}" class="${inp}" />
+          </div>
+          <div>
+            <label class="${lbl}">Sampai Tanggal</label>
+            <input id="exp-jdw-end" type="date" value="${def.end}" class="${inp}" />
+          </div>
+        </div>
+        <p class="text-[11px] text-[var(--muted)]">
+          <strong>CSV (Excel)</strong> cocok untuk diedit ulang di Excel/Google Sheets. <strong>Cetak / PDF</strong> memakai format <strong>A4 Landscape</strong> lengkap dengan logo Elysium — siap dicetak &amp; ditempel di area bar/kitchen.
+        </p>
+        <div class="flex flex-wrap justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)]">Batal</button>
+          <button type="button" onclick="runExportJadwal('csv')" class="px-3.5 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium hover:bg-[var(--secondary)]">Download CSV (Excel)</button>
+          <button type="button" onclick="runExportJadwal('pdf')" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] font-medium hover:opacity-90">Cetak / Simpan PDF</button>
+        </div>
+      </div>`);
+    }
+
+    function setExpJadwalPreset(kind) {
+      const sEl = document.getElementById('exp-jdw-start');
+      const eEl = document.getElementById('exp-jdw-end');
+      if (!sEl || !eEl) return;
+      if (kind === 'bulan-ini') { const r = getMonthRangeIso(0); sEl.value = r.start; eEl.value = r.end; }
+      else if (kind === 'bulan-depan') { const r = getMonthRangeIso(1); sEl.value = r.start; eEl.value = r.end; }
+      else if (kind === 'minggu-ini') { ensureJadwalWeek(); sEl.value = state.jadwalWeekStart; eEl.value = addDaysIso(state.jadwalWeekStart, 6); }
+    }
+
+    async function runExportJadwal(fmt) {
+      const start = document.getElementById('exp-jdw-start')?.value;
+      const end = document.getElementById('exp-jdw-end')?.value;
+      const totalDays = countDaysInclusive(start, end);
+      if (totalDays <= 0) return toast('Tanggal selesai harus sama atau setelah tanggal mulai', true);
+      if (totalDays > 62) return toast('Maksimal 62 hari sekali export agar tabel tetap terbaca rapi', true);
+
+      try {
+        const { data: rows, error } = await sb.from('jadwal_shift_web')
+          .select('user_id, tanggal, nama_shift')
+          .gte('tanggal', start)
+          .lte('tanggal', end);
+        if (error) throw error;
+        if (!rows || !rows.length) return toast('Belum ada data jadwal pada rentang tanggal tersebut', true);
+
+        const days = Array.from({ length: totalDays }, (_, i) => addDaysIso(start, i));
+        const jdwMap = {};
+        const uidsInData = new Set();
+        rows.forEach(j => { jdwMap[`${j.user_id}_${j.tanggal}`] = j.nama_shift; uidsInData.add(j.user_id); });
+        const staff = getStaffListForShift().filter(s => uidsInData.has(s.id));
+
+        const dayLetter = iso => ['Min','Sen','Sel','Rab','Kam','Jum','Sab'][new Date(iso + 'T00:00:00').getDay()];
+        const abbr = { Pagi:'P', Siang:'S', Malam:'M', 'Long Pagi':'LP', 'Long Malam':'LM', Casual:'C', Libur:'L', Izin:'I' };
+
+        if (fmt === 'csv') {
+          const headers = ['Nama', 'Divisi', 'Jabatan', ...days.map(dt => `${dayLetter(dt)} ${dt.slice(8,10)}/${dt.slice(5,7)}${isHolidayOrWeekend(dt).yes ? ' (12j)' : ''}`), 'Total Kerja', 'Total Libur'];
+          const csvRows = staff.map(st => {
+            const jb = getJabatanByUid(st.id) || 'Staff';
+            let wCnt = 0, lCnt = 0;
+            const cells = days.map(dt => {
+              const sh = jdwMap[`${st.id}_${dt}`] || '';
+              if (['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual'].includes(sh)) wCnt++;
+              if (sh === 'Libur') lCnt++;
+              return sh;
+            });
+            return [st.nama_lengkap, st.divisi || '', jb, ...cells, wCnt, lCnt];
+          });
+          const csv = '\uFEFF' + [headers, ...csvRows].map(r => r.map(c => `"${String(c ?? '').replaceAll('"','""')}"`).join(',')).join('\n');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+          a.download = `elysium_jadwal_${start}_sd_${end}.csv`;
+          a.click();
+          closeModal();
+          return toast(`Jadwal CSV berhasil diunduh (${staff.length} karyawan · ${totalDays} hari)`);
+        }
+
+        // Format PDF Landscape siap cetak tempel di bar/kitchen
+        const shColor = { P:'#d1fae5;color:#065f46', S:'#fef3c7;color:#92400e', M:'#dbeafe;color:#1e40af', LP:'#ccfbf1;color:#115e59', LM:'#ede9fe;color:#5b21b6', C:'#f3e8d8;color:#6f4226', L:'#f3f4f6;color:#6b7280', I:'#fee2e2;color:#991b1b' };
+        const w = window.open('', '_blank', 'width=1200,height=800');
+        if (!w) return toast('Izinkan pop-up browser untuk mencetak PDF jadwal', true);
+        const legendItems = (state.shiftCfg || []).filter(s => ['Pagi','Siang','Malam','Long Pagi','Long Malam'].includes(s.nama_shift))
+          .map(s => `<strong>${abbr[s.nama_shift]}</strong>=${s.nama_shift} (${s.jam_mulai}–${s.jam_selesai})`).join(' · ');
+        w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8" /><title>Jadwal Shift ${start} - ${end}</title>
+          <style>
+            @page { size: landscape; margin: 8mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #1c1613; font-size: 9.5px; margin: 0; }
+            .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #6f4226; padding-bottom:6px; margin-bottom:8px; }
+            .hdr-brand { display:flex; align-items:center; gap:10px; }
+            .hdr-logo { width:44px; height:44px; object-fit:contain; background:#000; border-radius:6px; padding:3px; }
+            h1 { margin:0; font-size:14px; letter-spacing:.03em; }
+            table { width:100%; border-collapse:collapse; table-layout:auto; }
+            th, td { border:1px solid #d4ccc0; padding:3px 2px; text-align:center; white-space:nowrap; }
+            th { background:#f3eee6; font-size:8.5px; }
+            th.hw { background:#fee2e2; color:#991b1b; }
+            td.nm { text-align:left; padding:3px 5px; font-weight:600; }
+            .sub { font-weight:400; font-size:7.5px; color:#6c6157; }
+            .legend { margin-top:6px; font-size:8.5px; color:#555; }
+            .sign { display:flex; justify-content:flex-end; gap:50px; margin-top:16px; font-size:9px; text-align:center; }
+            .sign-line { margin-top:34px; border-top:1px solid #444; padding-top:3px; min-width:140px; }
+            @media print { .no-print { display:none; } }
+          </style></head><body>
+          <div class="no-print" style="margin-bottom:8px;text-align:right">
+            <button onclick="window.print()" style="padding:6px 14px;background:#6f4226;color:#fff;border:0;border-radius:6px;cursor:pointer;font-size:12px">Cetak / Simpan sebagai PDF</button>
+          </div>
+          <div class="hdr">
+            <div class="hdr-brand">
+              <img src="${window.location.origin}/logo.jpg" alt="Elysium" class="hdr-logo" />
+              <div><h1>ELYSIUM COFFEE AND SPACE — JADWAL SHIFT KARYAWAN</h1><div>Periode: <strong>${fmtShortDate(start)} – ${fmtShortDate(end)}</strong> (${totalDays} hari · ${staff.length} karyawan)</div></div>
+            </div>
+            <div style="text-align:right;font-size:8.5px">Trawas · Operasional 24 Jam<br/>Dicetak: ${today()}</div>
+          </div>
+          <table>
+            <thead><tr>
+              <th style="text-align:left;padding-left:5px">Karyawan / Divisi</th>
+              ${days.map(dt => `<th class="${isHolidayOrWeekend(dt).yes ? 'hw' : ''}">${dayLetter(dt)}<br/>${dt.slice(8,10)}/${dt.slice(5,7)}</th>`).join('')}
+              <th>K</th><th>L</th>
+            </tr></thead>
+            <tbody>
+              ${staff.map(st => {
+                const jb = getJabatanByUid(st.id);
+                let wCnt = 0, lCnt = 0;
+                const tds = days.map(dt => {
+                  const sh = jdwMap[`${st.id}_${dt}`] || '';
+                  const code = abbr[sh] || '—';
+                  if (['Pagi','Siang','Malam','Long Pagi','Long Malam','Casual'].includes(sh)) wCnt++;
+                  if (sh === 'Libur') lCnt++;
+                  const stl = shColor[code] ? `style="background:${shColor[code]};font-weight:700"` : '';
+                  return `<td ${stl}>${code}</td>`;
+                }).join('');
+                return `<tr><td class="nm">${esc(st.nama_lengkap)}<div class="sub">${esc(st.divisi || '')}${jb && jb !== 'Staff' ? ' · ' + esc(jb) : ''}</div></td>${tds}<td style="font-weight:700">${wCnt}</td><td>${lCnt}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+          <div class="legend">Keterangan: ${legendItems} · <strong>C</strong>=Casual · <strong>L</strong>=Libur · <strong>I</strong>=Izin · <strong>K</strong>=Total Hari Kerja · Kolom merah = Sabtu/Minggu/Tanggal Merah (Longshift 12 Jam, tanpa Libur).</div>
+          <div class="sign"><div>Disusun Oleh,<div class="sign-line">Manager</div></div><div>Mengetahui,<div class="sign-line">Owner Elysium</div></div></div>
+        </body></html>`);
+        w.document.close();
+        closeModal();
+      } catch (err) { toast('Gagal export jadwal: ' + err.message, true); }
     }
 
     function exportAbsenCsv() {
