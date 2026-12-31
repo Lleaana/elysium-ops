@@ -2350,14 +2350,13 @@
           });
           const weeks = Array.from(weeksMap.values());
 
-          // Tetapkan 1 hari libur bergiliran per divisi & jabatan PER MINGGU (jika divisi >= 2 orang & minggu punya >= 3 hari biasa)
+          // Tetapkan 1 hari libur bergiliran per divisi & jabatan PER MINGGU (termasuk divisi 1 orang seperti Manager/Purchasing, selama minggu punya >= 3 hari biasa)
           const offDaysByUid = {};
           pool.forEach(st => { offDaysByUid[st.id] = new Set(); });
           weeks.forEach((wkDays, wIdx) => {
             const wkWeekdays = wkDays.filter(dt => !isHolidayOrWeekend(dt).yes);
             if (wkWeekdays.length < 3) return;
             Object.values(groups).forEach((divPool, gIdx) => {
-              if (divPool.length < 2) return;
               divPool.forEach((st, idx) => {
                 const chosen = wkWeekdays[(idx + gIdx + wIdx) % wkWeekdays.length];
                 offDaysByUid[st.id].add(chosen);
