@@ -2425,23 +2425,33 @@
                   shiftLoad[st.id]['Long Malam']++; lastShift[st.id] = 'Long Malam';
                 });
               } else {
-                // HARI BIASA: 3 Shift (Pagi / Siang / Malam) seimbang per divisi & per tingkat jabatan
+                // HARI BIASA: 3 Shift (Pagi / Siang / Malam) seimbang per divisi & jabatan.
+                // ATURAN KERAS (0 BENTROK): staf yang kemarin Malam / Long Malam (selesai 07:00)
+                // TIDAK PERNAH boleh masuk Pagi (06:00) — hanya boleh Siang (14:00) atau Malam (22:00)!
                 const order = ['Pagi', 'Siang', 'Malam'];
                 const shiftCount = { Pagi: 0, Siang: 0, Malam: 0 };
                 tierKeys.forEach(tk => {
                   const tList = byTier[tk];
+                  const mustNotPagi = tList.filter(st => ['Malam','Long Malam'].includes(lastShift[st.id]));
+                  const canPagi = tList.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
+
+                  // 1. Tempatkan yang habis Malam/Long Malam hanya ke Siang atau Malam (utamakan yang paling sedikit)
+                  mustNotPagi.sort((a, b) => (shiftLoad[a.id].Siang - shiftLoad[b.id].Siang) || a.id.localeCompare(b.id));
+                  mustNotPagi.forEach(chosen => {
+                    const target = shiftCount.Siang <= shiftCount.Malam ? 'Siang' : 'Malam';
+                    if (overwrite || !existingSet.has(`${chosen.id}_${dt}`)) rows.push({ user_id: chosen.id, tanggal: dt, nama_shift: target });
+                    shiftLoad[chosen.id][target]++;
+                    shiftCount[target]++;
+                    lastShift[chosen.id] = target;
+                  });
+
+                  // 2. Tempatkan sisanya ke shift yang totalnya paling sedikit (Pagi / Siang / Malam)
                   const assigned = new Set();
-                  while (assigned.size < tList.length) {
-                    // Selalu isi shift yang totalnya paling sedikit dulu agar komposisi tiap shift seimbang
+                  while (assigned.size < canPagi.length) {
                     const target = order.slice().sort((a, b) => shiftCount[a] - shiftCount[b])[0];
-                    const candidates = tList.filter(st => !assigned.has(st.id));
-                    let poolPick = candidates;
-                    if (target === 'Pagi') {
-                      const nonNight = candidates.filter(st => !['Malam','Long Malam'].includes(lastShift[st.id]));
-                      if (nonNight.length) poolPick = nonNight;
-                    }
-                    poolPick.sort((a, b) => (shiftLoad[a.id][target] - shiftLoad[b.id][target]) || a.id.localeCompare(b.id));
-                    const chosen = poolPick[0];
+                    const candidates = canPagi.filter(st => !assigned.has(st.id));
+                    candidates.sort((a, b) => (shiftLoad[a.id][target] - shiftLoad[b.id][target]) || a.id.localeCompare(b.id));
+                    const chosen = candidates[0];
                     if (overwrite || !existingSet.has(`${chosen.id}_${dt}`)) rows.push({ user_id: chosen.id, tanggal: dt, nama_shift: target });
                     shiftLoad[chosen.id][target]++;
                     shiftCount[target]++;
